@@ -308,65 +308,85 @@ async function aiCoachReply(stats, message) {
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return null;
   const url = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
-  const model = process.env.AI_MODEL || 'gpt-4o-mini';
+  const configured = process.env.AI_MODEL || 'gpt-4o-mini';
+  // لو الموديل المضبوط مش متاح على الخطة المجانية، جرّب بدائل Gemini.
+  const models = [...new Set([configured, 'gemini-2.5-flash', 'gemini-2.0-flash'])];
 
-  // بنبعت ملخص أرقام بس، مش بيانات خام زيادة عن اللزوم.
+  // بنبعت ملخص أرقام كامل: اتجاه آخر أسبوعين، مخاطر كل عادة وأسبابها،
+  // عشان الموديل يجاوب من البيانات فعلًا مش كلام عام.
   const summary = {
     totalHabits: stats.totalHabits,
     doneToday: stats.doneToday,
     todayProgress: stats.todayProgress,
     totalCheckins: stats.totalCheckins,
+    completionLast7Days: stats.completion7,
+    completionPrevious7Days: stats.previousCompletion7,
+    completionLast14Days: stats.completion14,
     bestCurrentStreak: stats.bestCurrentStreak,
     bestHabit: stats.bestHabit,
     weakestHabit: stats.weakestHabit,
-    topRisk: stats.topRisk,
+    risksToday: stats.risks.map((r) => ({
+      name: r.name,
+      riskPercent: Math.round(r.risk * 100),
+      level: r.level,
+      doneToday: r.doneToday,
+      reasons: r.factors,
+    })),
     habits: stats.habits,
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'أنت «مدرب سِلسلة»، مدرب عادات ذكي بيتكلم عربي بسيط ومشجع. ' +
-              'استخدم أرقام المستخدم اللي هتوصلك فقط ولا تخترع أرقامًا. ' +
-              'ردك قصير وعملي: ملاحظة من البيانات + خطوة واحدة واضحة لليوم. ' +
-              `إحصائيات المستخدم: ${JSON.stringify(summary)}`,
-          },
-          {
-            role: 'user',
-            content: message?.trim() || 'اديني نصيحة النهاردة بناء على عاداتي.',
-          },
-        ],
-      }),
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    const reply = data?.choices?.[0]?.message?.content?.trim();
-    return reply || null;
-  } catch {
-    // أي فشل (شبكة، مهلة، خدمة) يرجعنا للمحرك المحلي بهدوء.
-    return null;
-  } finally {
-    clearTimeout(timeout);
+  const systemPrompt =
+    'أنت «مدرب سِلسلة»، مدرب عادات ذكي بيتكلم عربي مصري بسيط ودافئ. ' +
+    'جاوب على سؤال المستخدم نفسه مباشرة، واستخدم أرقامه اللي هتوصلك فقط — ممنوع تخترع أي رقم أو معلومة مش موجودة. ' +
+    'ردك من جملتين لأربع جمل: ملاحظة محددة من بياناته + خطوة عملية واحدة واضحة لليوم. ' +
+    'لو حيّاك بس، رحّب بيه واقترح عليه أسئلة يقدر يسألها. لو محبط، شجّعه من غير مبالغة واديله أصغر خطوة ممكنة. ' +
+    'متكررش نفس النصيحة بصيغ مختلفة، ومتستخدمش قوائم طويلة. ' +
+    `بيانات المستخدم الحالية: ${JSON.stringify(summary)}`;
+
+  for (const model of models) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.7,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: message?.trim() || 'اديني نصيحة النهاردة بناء على عاداتي.',
+            },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => '')).slice(0, 200);
+        console.warn(`AI coach: model ${model} failed (${response.status}) ${detail}`);
+        continue;
+      }
+      const data = await response.json();
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      if (reply) return reply;
+    } catch (error) {
+      console.warn(`AI coach: model ${model} error ${error?.message ?? error}`);
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  // كل المحاولات فشلت: المحرك المحلي بيكمل بهدوء.
+  return null;
 }
 
 export async function coachReply(habits, message = '', today = new Date()) {
   const stats = computeStats(habits, today);
   const aiReply = await aiCoachReply(stats, message);
-  if (aiReply) return { reply: aiReply, source: 'ai', insights: stats };
+  if (aiReply) return { reply: aiReply, source: 'llm', insights: stats };
   return { reply: localCoachReply(stats, message), source: 'local', insights: stats };
 }
