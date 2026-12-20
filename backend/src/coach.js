@@ -372,7 +372,7 @@ async function aiCoachReply(stats, message, history = []) {
   // الأبلكيشن بيستنى الرد ٨ ثواني بس، فميزانية محاولات الـAI كلها
   // لازم تخلص قبلها، وإلا الرد يوصل بعد ما الأبلكيشن يستسلم ويعرض
   // «مش قادر أوصل للسيرفر» رغم إن السيرفر شغال.
-  const deadline = Date.now() + 7000;
+  const deadline = Date.now() + 20000;
   for (const model of models) {
     const remaining = deadline - Date.now();
     if (remaining < 1500) break;

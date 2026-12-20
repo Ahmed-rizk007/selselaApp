@@ -28,7 +28,7 @@ class ApiClient {
 
   final String _baseUrl;
 
-  static const Duration _timeout = Duration(seconds: 8);
+  static const Duration _timeout = Duration(seconds: 25);
 
   Future<Map<String, dynamic>> get(String path, {String? token}) =>
       _request('GET', path, token: token);
