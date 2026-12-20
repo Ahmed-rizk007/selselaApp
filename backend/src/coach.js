@@ -335,7 +335,7 @@ async function aiCoachReply(stats, message, history = []) {
   // لو الموديل المضبوط مش متاح على الخطة المجانية، جرّب بدائل Gemini.
   // الموديل المتحقق منه على حساب العرض الأول دايمًا، عشان موديل غلط
   // في .env ميضيّعش ميزانية السبع ثواني في محاولة 404.
-  const models = [...new Set(['gemini-flash-latest', configured, 'gemini-2.5-flash'])];
+  const models = [...new Set(['gemini-3.5-flash-lite', 'gemini-flash-latest', configured])];
 
   // بنبعت ملخص أرقام كامل: اتجاه آخر أسبوعين، مخاطر كل عادة وأسبابها،
   // عشان الموديل يجاوب من البيانات فعلًا مش كلام عام.
