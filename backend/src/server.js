@@ -324,5 +324,10 @@ if (isMain) {
       console.log(`من الموبايل على نفس شبكة الواي فاي: http://${address}:${port}`);
     }
     console.log('جرّب: GET /health — وحساب العرض: npm run seed');
+    console.log(
+      process.env.AI_API_KEY
+        ? `المدرب الذكي: Gemini مفعّل (الموديل الأساسي gemini-flash-latest).`
+        : 'المدرب الذكي: مفيش AI_API_KEY في .env — الردود هتيجي من المحرك المحلي.',
+    );
   });
 }

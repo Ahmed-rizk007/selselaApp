@@ -230,6 +230,31 @@ class _CoachScreenState extends State<CoachScreen> {
               },
             ),
           ),
+          if (!_sending)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+              child: Row(
+                children: <Widget>[
+                  for (final String suggestion in const <String>[
+                    'إيه اللي أنجزته النهاردة؟',
+                    'تنصحني بإيه؟',
+                    'ليه خطر التمرين عالي؟',
+                    'أنا محبط، شجعني',
+                  ])
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ActionChip(
+                        label: Text(suggestion),
+                        onPressed: () {
+                          _inputController.text = suggestion;
+                          _send();
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -277,12 +302,12 @@ class _RiskChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color color = risk.doneToday
-        ? theme.colorScheme.primary
-        : risk.risk >= 0.65
-            ? theme.colorScheme.error
-            : risk.risk >= 0.4
-                ? Colors.orange.shade700
-                : theme.colorScheme.primary;
+        ? AppTheme.riskLow
+        : risk.risk >= 0.6
+            ? AppTheme.riskHigh
+            : risk.risk >= 0.35
+                ? AppTheme.riskMedium
+                : AppTheme.riskLow;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -321,10 +346,12 @@ class _MessageBubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.82,
+          maxWidth: MediaQuery.sizeOf(context).width > 700
+              ? 560
+              : MediaQuery.sizeOf(context).width * 0.82,
         ),
         decoration: BoxDecoration(
-          color: isUser ? scheme.primary : scheme.surfaceContainerHighest,
+          color: isUser ? scheme.primary : scheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(

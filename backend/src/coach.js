@@ -326,11 +326,16 @@ export function localCoachReply(stats, message = '') {
 
 async function aiCoachReply(stats, message, history = []) {
   const apiKey = process.env.AI_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) {
+    console.warn('AI coach: AI_API_KEY مش مضبوط في backend/.env — الرد هييجي من المحرك المحلي.');
+    return null;
+  }
   const url = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
-  const configured = process.env.AI_MODEL || 'gpt-4o-mini';
+  const configured = process.env.AI_MODEL || 'gemini-flash-latest';
   // لو الموديل المضبوط مش متاح على الخطة المجانية، جرّب بدائل Gemini.
-  const models = [...new Set([configured, 'gemini-flash-latest', 'gemini-2.5-flash'])];
+  // الموديل المتحقق منه على حساب العرض الأول دايمًا، عشان موديل غلط
+  // في .env ميضيّعش ميزانية السبع ثواني في محاولة 404.
+  const models = [...new Set(['gemini-flash-latest', configured, 'gemini-2.5-flash'])];
 
   // بنبعت ملخص أرقام كامل: اتجاه آخر أسبوعين، مخاطر كل عادة وأسبابها،
   // عشان الموديل يجاوب من البيانات فعلًا مش كلام عام.
@@ -360,7 +365,8 @@ async function aiCoachReply(stats, message, history = []) {
     'جاوب على سؤال المستخدم نفسه مباشرة، واستخدم أرقامه اللي هتوصلك فقط — ممنوع تخترع أي رقم أو معلومة مش موجودة. ' +
     'ردك من جملتين لأربع جمل: ملاحظة محددة من بياناته + خطوة عملية واحدة واضحة لليوم. ' +
     'لو حيّاك بس، رحّب بيه واقترح عليه أسئلة يقدر يسألها. لو محبط، شجّعه من غير مبالغة واديله أصغر خطوة ممكنة. ' +
-    'متكررش نفس النصيحة بصيغ مختلفة، ومتستخدمش قوائم طويلة. ' +
+    'متكررش نفس النصيحة بصيغ مختلفة، ومتستخدمش قوائم طويلة ولا تنسيق ماركداون. ' +
+    'أي سؤال حر عن عاداته أو يومه أو تحفيزه جاوب عليه بنفس الأسلوب، ولو السؤال بره العادات خالص رد بجملة لطيفة وارجع بيه لعاداته. ' +
     `بيانات المستخدم الحالية: ${JSON.stringify(summary)}`;
 
   // الأبلكيشن بيستنى الرد ٨ ثواني بس، فميزانية محاولات الـAI كلها

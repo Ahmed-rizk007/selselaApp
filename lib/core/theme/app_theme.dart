@@ -7,12 +7,18 @@ import 'package:material_ui/material_ui.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color seed = Color(0xFF1F8A70);
+  static const Color seed = Color(0xFF0E7C66);
+
+  /// ألوان الخطر الموحّدة في كل الشاشات.
+  static const Color riskHigh = Color(0xFFD64541);
+  static const Color riskMedium = Color(0xFFE08A2E);
+  static const Color riskLow = Color(0xFF1F9D74);
+  static const Color accentAmber = Color(0xFFF2B544);
 
   /// لون الخلفية الغامق/الفاتح.
-  static const Color _darkBackground = Color(0xFF0D1211);
-  static const Color _lightBackground = Color(0xFFF5F7F6);
-  static const Color _darkSurface = Color(0xFF141B19);
+  static const Color _darkBackground = Color(0xFF0B100F);
+  static const Color _lightBackground = Color(0xFFF2F6F3);
+  static const Color _darkSurface = Color(0xFF151D1A);
 
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
@@ -22,6 +28,10 @@ class AppTheme {
     final ColorScheme scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
+    ).copyWith(
+      secondary: accentAmber,
+      error: riskHigh,
+      surface: isDark ? _darkSurface : Colors.white,
     );
 
     final ThemeData base = ThemeData(colorScheme: scheme);
@@ -93,6 +103,39 @@ class AppTheme {
           ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: isDark ? _darkSurface : Colors.white,
+        indicatorColor: scheme.primaryContainer,
+        elevation: 0,
+        labelTextStyle: WidgetStatePropertyAll<TextStyle>(
+          TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurface,
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+        ),
+        side: BorderSide(
+          color: scheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant.withValues(alpha: isDark ? 0.3 : 0.6),
+        thickness: 1,
+        space: 1,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
