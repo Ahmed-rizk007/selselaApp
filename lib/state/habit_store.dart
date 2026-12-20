@@ -228,15 +228,22 @@ class HabitStore extends ChangeNotifier {
     _syncState = SyncState.syncing;
     notifyListeners();
     try {
+      // العادات التجريبية المزروعة أول تشغيل ما بتتزامنش مع الحساب:
+      // لو الحساب عنده عاداته أصلًا (زي الحساب التجريبي على السيرفر)
+      // هتظهر مكررة جنبها. بنبعت عادات المستخدم الحقيقية بس.
+      final List<Habit> toSync = _habits
+          .where((Habit h) => !h.id.startsWith('demo-'))
+          .toList();
       final Map<String, dynamic> data = await _api.post(
         '/sync',
         token: token,
         body: <String, dynamic>{
-          'habits': _habits.map((Habit h) => h.toJson()).toList(),
+          'habits': toSync.map((Habit h) => h.toJson()).toList(),
         },
       );
       final Object? raw = data['habits'];
       if (raw is List) {
+        final Set<String> remoteNames = <String>{};
         for (final Object? item in raw) {
           if (item is! Map) continue;
           final Habit remote;
@@ -245,6 +252,7 @@ class HabitStore extends ChangeNotifier {
           } catch (_) {
             continue;
           }
+          remoteNames.add(remote.name);
           final int index =
               _habits.indexWhere((Habit h) => h.id == remote.id);
           if (index == -1) {
@@ -252,6 +260,14 @@ class HabitStore extends ChangeNotifier {
           } else if (!remote.updatedAt.isBefore(_habits[index].updatedAt)) {
             _habits[index] = remote;
           }
+        }
+        // الحساب عنده نسخته من العادات دي، فالمزروعة محليًا بتتشال
+        // عشان ما تظهرش مكررة في الشاشة.
+        if (remoteNames.isNotEmpty) {
+          _habits.removeWhere(
+            (Habit h) =>
+                h.id.startsWith('demo-') && remoteNames.contains(h.name),
+          );
         }
         _habits
             .sort((Habit a, Habit b) => a.createdAt.compareTo(b.createdAt));

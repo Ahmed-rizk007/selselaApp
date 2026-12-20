@@ -7,9 +7,9 @@ plugins {
 android {
     namespace = "com.selsela.selsela"
     compileSdk = flutter.compileSdkVersion
-    // النسخة المسطّبة فعلاً على الجهاز (فلاتر بيطلب 28.2.13676358
-    // ومش موجودة، والتطبيق مفيهوش كود native فمفيش فرق).
-    ndkVersion = "30.0.16248370"
+    // النسخة المسطّبة فعلاً على الجهاز، والتطبيق مفيهوش كود native
+    // فمفيش فرق. (30.0.16248370 كان تسطيبها ناقص على جهاز العرض.)
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
