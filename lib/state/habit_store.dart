@@ -228,12 +228,13 @@ class HabitStore extends ChangeNotifier {
     _syncState = SyncState.syncing;
     notifyListeners();
     try {
-      // العادات التجريبية المزروعة أول تشغيل ما بتتزامنش مع الحساب:
-      // لو الحساب عنده عاداته أصلًا (زي الحساب التجريبي على السيرفر)
-      // هتظهر مكررة جنبها. بنبعت عادات المستخدم الحقيقية بس.
-      final List<Habit> toSync = _habits
-          .where((Habit h) => !h.id.startsWith('demo-'))
-          .toList();
+      // العادات التجريبية المزروعة محليًا أول تشغيل ما بتتزامنش:
+      // معرفاتها على شكل demo-<رقم>-<عمر>، ولو اتبعتت هتظهر مكررة
+      // جنب عادات الحساب. خلي بالك إن عادات حساب العرض على السيرفر
+      // بادئة بـdemo- هي كمان (demo-reading مثلًا) بس دي عادات حقيقية
+      // على الحساب ولازم تسجيلاتها تترفع، فالاستبعاد بالنمط الرقمي بس.
+      final List<Habit> toSync =
+          _habits.where((Habit h) => !_isLocalDemoSeed(h.id)).toList();
       final Map<String, dynamic> data = await _api.post(
         '/sync',
         token: token,
@@ -272,7 +273,7 @@ class HabitStore extends ChangeNotifier {
         if (remoteNames.isNotEmpty) {
           _habits.removeWhere(
             (Habit h) =>
-                h.id.startsWith('demo-') &&
+                _isLocalDemoSeed(h.id) &&
                 !remoteIds.contains(h.id) &&
                 remoteNames.contains(h.name),
           );
@@ -291,6 +292,11 @@ class HabitStore extends ChangeNotifier {
       unawaited(syncNow());
     }
   }
+
+  /// معرف عادة مزروعة محليًا أول تشغيل: `demo-<hash>-<ageDays>`.
+  /// عادات السيرفر التجريبية معرفاتها كلمات (demo-reading) ومش دي.
+  static bool _isLocalDemoSeed(String id) =>
+      RegExp(r'^demo-\d+-\d+$').hasMatch(id);
 
   Future<void> _persist() async {
     try {

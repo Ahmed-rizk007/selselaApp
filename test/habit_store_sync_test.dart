@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:selsela/core/utils/day_key.dart';
 import 'package:selsela/data/models/habit.dart';
 import 'package:selsela/data/repositories/habit_repository.dart';
 import 'package:selsela/data/services/api_client.dart';
@@ -104,5 +105,34 @@ void main() {
       store.habits.map((Habit h) => h.id).toSet(),
       serverSeed.map((Habit h) => h.id).toSet(),
     );
+  });
+
+  test('تسجيل عادات حساب العرض بيترفع للسيرفر مش بيتحجب', () async {
+    // بعد أول مزامنة العادات اللي على الجهاز هي نسخة السيرفر
+    // (demo-reading إلخ). تعليمها النهاردة لازم يتبعت في المزامنة،
+    // وإلا المدرب على السيرفر يفضل شايف حالة الـseed القديمة.
+    final _FakeApiClient api = _FakeApiClient(serverSeed);
+    final HabitStore store = HabitStore(
+      _FakeRepository(serverSeed),
+      apiClient: api,
+      tokenProvider: () => 'token',
+    );
+    await store.load();
+    for (final Habit habit in store.habits) {
+      if (!habit.isDoneOn(DayKey.today())) {
+        await store.toggleToday(habit);
+      }
+    }
+    await store.syncNow();
+
+    final List<dynamic> sent = api.lastBody?['habits'] as List<dynamic>;
+    expect(sent.length, 4);
+    for (final dynamic raw in sent) {
+      final Map<String, dynamic> habit = raw as Map<String, dynamic>;
+      expect(
+        habit['doneDays'] as List<dynamic>,
+        contains(DayKey.of(DayKey.today())),
+      );
+    }
   });
 }

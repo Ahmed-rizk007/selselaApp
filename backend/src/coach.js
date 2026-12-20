@@ -311,7 +311,7 @@ export function localCoachReply(stats, message = '') {
   return parts.join(' ');
 }
 
-async function aiCoachReply(stats, message) {
+async function aiCoachReply(stats, message, history = []) {
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return null;
   const url = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
@@ -372,6 +372,8 @@ async function aiCoachReply(stats, message) {
           temperature: 0.7,
           messages: [
             { role: 'system', content: systemPrompt },
+            // آخر رسائل المحادثة عشان الرد يبقى متصل بالسياق.
+            ...history,
             {
               role: 'user',
               content: message?.trim() || 'اديني نصيحة النهاردة بناء على عاداتي.',
@@ -397,9 +399,9 @@ async function aiCoachReply(stats, message) {
   return null;
 }
 
-export async function coachReply(habits, message = '', today = new Date()) {
+export async function coachReply(habits, message = '', today = new Date(), history = []) {
   const stats = computeStats(habits, today);
-  const aiReply = await aiCoachReply(stats, message);
+  const aiReply = await aiCoachReply(stats, message, history);
   if (aiReply) return { reply: aiReply, source: 'llm', insights: stats };
   return { reply: localCoachReply(stats, message), source: 'local', insights: stats };
 }

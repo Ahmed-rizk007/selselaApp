@@ -80,10 +80,24 @@ class _CoachScreenState extends State<CoachScreen> {
     String reply;
     String source;
     try {
+      // زامِن الأول عشان المدرب على السيرفر يشوف تسجيلات النهاردة
+      // اللي لسه اتعملت على الجهاز، مش حالة آخر مزامنة قديمة.
+      await store.syncNow();
+      // آخر رسائل المحادثة عشان الرد يبقى متصل بالسياق.
+      final List<Map<String, String>> history = _messages
+          .skip(1) // رسالة الترحيب الثابتة مش جزء من المحادثة
+          .take(_messages.length - 2)
+          .map(
+            (_ChatMessage m) => <String, String>{
+              'role': m.isUser ? 'user' : 'assistant',
+              'text': m.text,
+            },
+          )
+          .toList();
       final Map<String, dynamic> data = await _api.post(
         '/ai/coach',
         token: auth.token,
-        body: <String, dynamic>{'message': message},
+        body: <String, dynamic>{'message': message, 'history': history},
       );
       final Object? rawReply = data['reply'];
       if (rawReply is! String || rawReply.isEmpty) {

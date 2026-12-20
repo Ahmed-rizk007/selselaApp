@@ -279,8 +279,19 @@ export function createServer(options = {}) {
       if (method === 'POST' && path === '/ai/coach') {
         const body = await readBody(req);
         const message = typeof body?.message === 'string' ? body.message.slice(0, 1000) : '';
+        // تاريخ المحادثة: آخر ٦ رسائل بس، بأدوار ونصوص محدودة الطول.
+        const history = (Array.isArray(body?.history) ? body.history : [])
+          .filter(
+            (item) =>
+              item &&
+              (item.role === 'user' || item.role === 'assistant') &&
+              typeof item.text === 'string' &&
+              item.text.trim(),
+          )
+          .slice(-6)
+          .map((item) => ({ role: item.role, content: item.text.slice(0, 500) }));
         const habits = listUserHabits(db, user.id);
-        const result = await coachReply(habits, message, today);
+        const result = await coachReply(habits, message, today, history);
         return sendJson(res, 200, result);
       }
 
