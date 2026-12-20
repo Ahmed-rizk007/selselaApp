@@ -138,6 +138,8 @@ export function localCoachReply(stats, message = '') {
   const isGreeting = /سلام|اهلا|هاي|صباح|مساء/.test(text) && text.length < 30;
   const wantsHelp = /بتعمل ايه|تقدر تعمل|اسالك عن ايه|ساعدني افهمك|انت مين/.test(text);
   const wantsThanks = /شكرا|تسلم|تمام كده|خلاص فهمت/.test(text);
+  const wantsToday =
+    /انجزته|انجزت|عملت ايه النهارده|سجلت ايه|خلصت ايه|انجاز النهارده|انجازي النهارده/.test(text);
   const wantsProgress =
     /انجاز|التزام|اخر فتره|اخر اسبوع|الاسبوع ده|تطور|تحسنت|اتحسنت|عامل ايه|اخباري|احصائ|تقدمي|نسبتي|ماشي ازاي|ادائي/.test(text);
   const wantsFocus =
@@ -161,7 +163,7 @@ export function localCoachReply(stats, message = '') {
   const greetingOnly =
     isGreeting && !wantsHelp && !wantsThanks && !wantsProgress && !wantsFocus &&
     !wantsRisk && !wantsWeakest && !wantsBest && !wantsStreak &&
-    !wantsMotivation && !wantsNewHabit && !mentioned;
+    !wantsMotivation && !wantsNewHabit && !wantsToday && !mentioned;
 
   if (greetingOnly) {
     parts.push(
@@ -180,6 +182,17 @@ export function localCoachReply(stats, message = '') {
     parts.push(mentionedRisk.factors.join(' '));
     if (!mentioned.doneToday) {
       parts.push('لو عملتها بنسخة مصغّرة النهاردة، السلسلة هتعيش وده أهم من الكمال.');
+    }
+  } else if (wantsToday) {
+    const doneNames = stats.habits.filter((h) => h.doneToday).map((h) => `«${h.name}»`);
+    const remainingNames = stats.habits.filter((h) => !h.doneToday).map((h) => `«${h.name}»`);
+    parts.push(
+      `النهاردة سجّلت ${stats.doneToday} من ${stats.totalHabits} عادات${doneNames.length ? `: ${doneNames.join('، ')}` : ''}.`,
+    );
+    if (remainingNames.length > 0) {
+      parts.push(`اللي لسه فاضل: ${remainingNames.join('، ')}.`);
+    } else {
+      parts.push('كده خلصت عاداتك كلها النهاردة، سلاسلك كلها في أمان.');
     }
   } else if (wantsProgress) {
     const delta = Math.round((stats.completion7 - stats.previousCompletion7) * 100);

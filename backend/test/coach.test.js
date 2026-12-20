@@ -95,3 +95,11 @@ test('تعادل الإنجاز بين قراءة وتأمل بيتحسم بال
   const reply = localCoachReply(stats, 'ايه احسن عاده التزم بيها');
   assert.match(reply, /قراءة ٣٠ صفحة/);
 });
+
+test('ايه اللي أنجزته النهاردة نية إنجاز اليوم', () => {
+  const stats = computeStats(demoHabits(), TODAY);
+  const reply = localCoachReply(stats, 'ايه اللي أنجزته النهاردة');
+  assert.match(reply, /النهاردة سجّلت 1 من 4/);
+  assert.match(reply, /قراءة ٣٠ صفحة/);
+  assert.doesNotMatch(reply, /مش واضح لي/);
+});
