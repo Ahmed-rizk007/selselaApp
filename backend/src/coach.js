@@ -369,15 +369,18 @@ async function aiCoachReply(stats, message, history = []) {
     'أي سؤال حر عن عاداته أو يومه أو تحفيزه جاوب عليه بنفس الأسلوب، ولو السؤال بره العادات خالص رد بجملة لطيفة وارجع بيه لعاداته. ' +
     `بيانات المستخدم الحالية: ${JSON.stringify(summary)}`;
 
-  // الأبلكيشن بيستنى الرد ٨ ثواني بس، فميزانية محاولات الـAI كلها
-  // لازم تخلص قبلها، وإلا الرد يوصل بعد ما الأبلكيشن يستسلم ويعرض
-  // «مش قادر أوصل للسيرفر» رغم إن السيرفر شغال.
+  // الأبلكيشن بيستنى الرد ٢٥ ثانية، فميزانية محاولات الـAI كلها
+  // ٢٠ ثانية عشان الرد يوصل قبل ما الأبلكيشن يستسلم ويعرض
+  // «مش قادر أوصل للسيرفر» رغم إن السيرفر شغال. الميزانية القصيرة
+  // (٧ ثواني) كانت بتقطع رد Gemini بمهلة aborted فيقع للمحلي.
   const deadline = Date.now() + 20000;
+  const startedAt = Date.now();
   for (const model of models) {
     const remaining = deadline - Date.now();
     if (remaining < 1500) break;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), remaining);
+    console.log(`AI coach: trying ${model} (مهلة ٢٠ ثانية)…`);
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -389,6 +392,11 @@ async function aiCoachReply(stats, message, history = []) {
         body: JSON.stringify({
           model,
           temperature: 0.7,
+          // المدرب محتاج رد سريع قصير مش تفكير عميق: أقل مستوى تفكير
+          // عند Gemini بيقلل زمن الرد جدًا وبيمنع قطع المهلة.
+          ...(url.includes('generativelanguage.googleapis.com')
+            ? { reasoning_effort: 'minimal' }
+            : {}),
           messages: [
             { role: 'system', content: systemPrompt },
             // آخر رسائل المحادثة عشان الرد يبقى متصل بالسياق.
@@ -407,7 +415,12 @@ async function aiCoachReply(stats, message, history = []) {
       }
       const data = await response.json();
       const reply = data?.choices?.[0]?.message?.content?.trim();
-      if (reply) return reply;
+      if (reply) {
+        console.log(
+          `AI coach: ${model} replied in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+        );
+        return reply;
+      }
     } catch (error) {
       console.warn(`AI coach: model ${model} error ${error?.message ?? error}`);
     } finally {
