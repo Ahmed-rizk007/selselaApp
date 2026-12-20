@@ -23,8 +23,8 @@ class HabitRisk {
   final List<String> factors;
 
   String get level {
-    if (risk >= 0.65) return 'عالي';
-    if (risk >= 0.4) return 'متوسط';
+    if (risk >= 0.6) return 'عالي';
+    if (risk >= 0.35) return 'متوسط';
     return 'منخفض';
   }
 
@@ -63,35 +63,25 @@ class RiskEngine {
     }
 
     final int ageDays = DayKey.index(day) - DayKey.index(habit.createdAt);
-    if (ageDays <= 0) {
-      return HabitRisk(
-        habitId: habit.id,
-        name: habit.name,
-        risk: 0.5,
-        doneToday: false,
-        factors: const <String>[
-          'العادة لسه جديدة ومفيش تاريخ كفاية للتنبؤ، سجّلها النهاردة عشان تبدأ السلسلة.',
-        ],
-      );
-    }
-
     final List<String> factors = <String>[];
 
-    // 1) الالتزام آخر 14 يوم (من غير النهاردة لأنه لسه ما خلصش).
-    final int window = ageDays < 14 ? ageDays : 14;
-    int doneInWindow = 0;
-    for (var i = 1; i <= window; i++) {
+    // 1) الالتزام آخر 14 يوم قبل النهاردة (أو من يوم إنشاء العادة).
+    int eligible14 = 0;
+    int done14 = 0;
+    for (var i = 1; i <= 14; i++) {
+      if (i > ageDays) break;
+      eligible14++;
       if (habit.doneDays.contains(DayKey.of(DayKey.addDays(day, -i)))) {
-        doneInWindow++;
+        done14++;
       }
     }
-    final double rate14 = doneInWindow / window;
-    if (rate14 < 0.5) {
-      factors.add(
-        'التزامك آخر $window يوم منخفض: سجّلت $doneInWindow بس.',
-      );
+    final double rate14 = eligible14 == 0 ? 0.5 : done14 / eligible14;
+    if (eligible14 == 0) {
+      factors.add('عادة جديدة، لسه بنجمّع بيانات عن نمطك فيها.');
+    } else if (rate14 < 0.5) {
+      factors.add('التزامك آخر $eligible14 يوم منخفض: سجّلت $done14 بس.');
     } else if (rate14 >= 0.8) {
-      factors.add('التزامك آخر $window يوم عالي: $doneInWindow من $window.');
+      factors.add('التزامك آخر $eligible14 يوم عالي: $done14 من $eligible14.');
     }
 
     // 2) نمط نفس اليوم من الأسبوع في آخر 8 أسابيع.
@@ -109,44 +99,42 @@ class RiskEngine {
       factors.add('غالبًا بتفوّت العادة دي في نفس اليوم من الأسبوع.');
     }
 
-    // 3) أيام فائتة متتالية لحد إمبارح.
-    int missedStreak = 0;
-    for (var i = 1; i <= 7; i++) {
-      if (habit.doneDays.contains(DayKey.of(DayKey.addDays(day, -i)))) {
-        break;
+    // 3) نسبة الفوات في آخر 3 أيام.
+    int recentEligible = 0;
+    int recentMissed = 0;
+    for (var i = 1; i <= 3; i++) {
+      if (i > ageDays) break;
+      recentEligible++;
+      if (!habit.doneDays.contains(DayKey.of(DayKey.addDays(day, -i)))) {
+        recentMissed++;
       }
-      missedStreak++;
     }
-    if (missedStreak == 1) {
-      factors.add('فاتتك العادة إمبارح، النهاردة فرصة ترجع للسلسلة.');
-    } else if (missedStreak >= 2) {
-      factors.add('فاتتك العادة $missedStreak أيام ورا بعض.');
+    final double recentMissRate =
+        recentEligible == 0 ? 0 : recentMissed / recentEligible;
+    if (recentMissed > 0) {
+      factors.add('فوّت $recentMissed من آخر $recentEligible أيام.');
     }
 
-    // 4) السلسلة الحالية حماية: كل ما طالت قلّ الخطر.
+    // 4) حماية السلسلة الحالية.
     final int streak = HabitStats.currentStreak(habit.doneDays, today: day);
-    if (streak >= 3) {
-      factors.add('سلسلتك الحالية $streak أيام، وده بيحميك من الوقوع.');
+    final double streakFactor = 1 / (1 + streak / 7);
+    if (streak > 0) {
+      factors.add('سلسلتك الحالية $streak يوم، وده بيقلل الخطر.');
+    } else {
+      factors.add('مفيش سلسلة حالية تحميك، البداية من النهاردة.');
     }
 
-    double risk = 0.15 +
-        0.5 * (1 - rate14) +
-        0.15 * (1 - weekdayRate) +
-        0.05 * (missedStreak > 2 ? 2 : missedStreak);
-    if (streak >= 7) {
-      risk -= 0.12;
-    } else if (streak >= 3) {
-      risk -= 0.06;
-    }
-
-    if (factors.isEmpty) {
-      factors.add('أداؤك مستقر، سجّل النهاردة عشان تحافظ على السلسلة.');
-    }
+    // نفس معادلة الباك إند بالحرف عشان الرقم يطلع واحد في كل الشاشات.
+    final double raw = 0.45 * (1 - rate14) +
+        0.2 * (1 - weekdayRate) +
+        0.2 * recentMissRate +
+        0.15 * streakFactor;
+    final double risk = (raw.clamp(0.02, 0.97) * 100).round() / 100;
 
     return HabitRisk(
       habitId: habit.id,
       name: habit.name,
-      risk: risk.clamp(0.02, 0.97).toDouble(),
+      risk: risk,
       doneToday: false,
       factors: factors,
     );
