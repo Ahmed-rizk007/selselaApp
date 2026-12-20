@@ -311,7 +311,7 @@ async function aiCoachReply(stats, message) {
   const url = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
   const configured = process.env.AI_MODEL || 'gpt-4o-mini';
   // لو الموديل المضبوط مش متاح على الخطة المجانية، جرّب بدائل Gemini.
-  const models = [...new Set([configured, 'gemini-2.5-flash', 'gemini-2.0-flash'])];
+  const models = [...new Set([configured, 'gemini-flash-latest', 'gemini-2.5-flash'])];
 
   // بنبعت ملخص أرقام كامل: اتجاه آخر أسبوعين، مخاطر كل عادة وأسبابها،
   // عشان الموديل يجاوب من البيانات فعلًا مش كلام عام.
