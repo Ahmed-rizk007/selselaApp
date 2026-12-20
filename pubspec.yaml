@@ -1,0 +1,42 @@
+name: selsela
+description: "سِلسلة — متتبّع عادات يومية بواجهة عربية."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # Material 3 widgets (Flutter 3.47+ moved Material out of the SDK).
+  material_ui: ^1.13.0
+
+  # State management.
+  provider: ^6.1.5
+
+  # Local persistence: locate the app documents folder.
+  path_provider: ^2.1.6
+
+  # Arabic date formatting / localization data.
+  intl: ^0.20.3
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+# نسخة 2.3 من path_provider_android بقت تعتمد على حزمة jni وبتطلب تثبيت
+# Android NDK (تحميل ~1 جيجا) مع إننا مش بنستخدم أي كود native.
+# تثبيت 2.2.23 بيخلّي البناء أسرع وبيشتغل على أي جهاز بدون NDK.
+dependency_overrides:
+  path_provider_android: 2.2.23

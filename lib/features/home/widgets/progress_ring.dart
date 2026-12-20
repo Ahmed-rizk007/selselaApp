@@ -1,0 +1,57 @@
+import 'package:material_ui/material_ui.dart';
+
+/// حلقة تقدّم دائرية بأنيميشن — بتستخدم في الهيدر وشاشة الإحصائيات.
+class ProgressRing extends StatelessWidget {
+  const ProgressRing({
+    super.key,
+    required this.progress,
+    this.size = 76,
+    this.stroke = 8,
+    this.foreground = Colors.white,
+    this.background = Colors.white24,
+  });
+
+  final double progress;
+  final double size;
+  final double stroke;
+  final Color foreground;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    // القيمة محصورة بين 0 و 1 عشان مايحصلش Overflow في الرسمة.
+    final double target = progress.clamp(0.0, 1.0);
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: target),
+      duration: const Duration(milliseconds: 750),
+      curve: Curves.easeOutCubic,
+      builder: (BuildContext context, double value, Widget? child) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              CircularProgressIndicator(
+                value: value,
+                strokeWidth: stroke,
+                strokeCap: StrokeCap.round,
+                color: foreground,
+                backgroundColor: background,
+              ),
+              Text(
+                '${(value * 100).round()}٪',
+                style: TextStyle(
+                  color: foreground,
+                  fontWeight: FontWeight.w800,
+                  fontSize: size * 0.24,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

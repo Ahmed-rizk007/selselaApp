@@ -1,0 +1,254 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../state/appearance_store.dart';
+import '../../state/habit_store.dart';
+
+/// الإعدادات: المظهر + إدارة البيانات + معلومات التطبيق.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppearanceStore appearance = context.watch<AppearanceStore>();
+    final HabitStore store = context.watch<HabitStore>();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        children: <Widget>[
+          const _SectionLabel('المظهر'),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: AppTheme.cardDecoration(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('وضع العرض', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  'غيّر شكل التطبيق حسب الوقت أو مزاجك.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    segments: const <ButtonSegment<ThemeMode>>[
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.light,
+                        label: Text('فاتح'),
+                      ),
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.dark,
+                        label: Text('غامق'),
+                      ),
+                      ButtonSegment<ThemeMode>(
+                        value: ThemeMode.system,
+                        label: Text('النظام'),
+                      ),
+                    ],
+                    selected: <ThemeMode>{appearance.mode},
+                    onSelectionChanged: (Set<ThemeMode> selection) =>
+                        appearance.setMode(selection.first),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const _SectionLabel('البيانات'),
+          Container(
+            decoration: AppTheme.cardDecoration(context),
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.restart_alt_rounded),
+                  title: const Text('استعادة البيانات التجريبية'),
+                  subtitle: Text(
+                    'ترجّع العادات الأربعة الافتراضية',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  onTap: () => _restoreDemo(context, store),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_forever_outlined,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: Text(
+                    'مسح كل البيانات',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                  subtitle: Text(
+                    'عدد العادات حالياً: ${store.habitCount}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  onTap: () => _clearAll(context, store),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const _SectionLabel('عن التطبيق'),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: AppTheme.cardDecoration(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Icon(
+                        Icons.auto_graph_rounded,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text('سِلسلة', style: theme.textTheme.titleMedium),
+                        Text(
+                          'الإصدار ١.٠.٠',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'متتبّع عادات يومية بواجهة عربية كاملة. '
+                  'بيركّز على فكرة واحدة: إنك تحافظ على السلسلة، مش على الكمال.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.smartphone_rounded,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'كل البيانات محفوظة على جهازك فقط — التطبيق شغّال أوفلاين ١٠٠٪.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _restoreDemo(BuildContext context, HabitStore store) async {
+    final bool ok = await _confirm(
+      context,
+      title: 'استعادة البيانات التجريبية',
+      message: 'هيتم استبدال العادات الحالية بالعادات التجريبية الأربعة. تكمل؟',
+      confirmLabel: 'استعادة',
+    );
+    if (!ok) return;
+    await store.restoreDemoData();
+    if (context.mounted) _toast(context, 'تمت استعادة البيانات التجريبية');
+  }
+
+  Future<void> _clearAll(BuildContext context, HabitStore store) async {
+    final bool ok = await _confirm(
+      context,
+      title: 'مسح كل البيانات',
+      message: 'هتتحذف كل العادات وكل السجلات نهائياً من الجهاز. تكمل؟',
+      confirmLabel: 'مسح',
+      destructive: true,
+    );
+    if (!ok) return;
+    await store.clearAll();
+    if (context.mounted) _toast(context, 'تم مسح كل البيانات');
+  }
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) async {
+    final bool? result = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(88, 44),
+              backgroundColor:
+                  destructive ? Theme.of(context).colorScheme.error : null,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 4, bottom: 10),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
