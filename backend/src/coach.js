@@ -39,7 +39,13 @@ export function computeStats(habits, today = new Date()) {
     };
   });
 
-  const byCompletion = [...perHabit].sort((a, b) => b.completion14 - a.completion14);
+  // كسر التعادل حتمي: الإنجاز، بعده السلسلة الحالية، بعده إجمالي التسجيلات.
+  const byCompletion = [...perHabit].sort(
+    (a, b) =>
+      b.completion14 - a.completion14 ||
+      b.currentStreak - a.currentStreak ||
+      b.totalCheckins - a.totalCheckins,
+  );
   const totalCheckins = perHabit.reduce((sum, h) => sum + h.totalCheckins, 0);
   const average = (key) =>
     perHabit.length === 0
@@ -137,7 +143,7 @@ export function localCoachReply(stats, message = '') {
   const wantsFocus =
     /اركز|تركيز|اولويه|تنصحني|نصيحه|انصحني|نصيحتك|ابدا بايه|ابدا منين|اعمل ايه|اخد بالي|خد بالي|انتباه|خطه|النهارده اعمل|المفروض اعمل/.test(text);
   const wantsRisk = /خطر|هتقع|اكسر|ليه.*عالي|سبب|مهدد/.test(text);
-  const wantsWeakest = /اضعف|اسوا|اقل عاده|بتقع مني|بفوت/.test(text);
+  const wantsWeakest = /اضعف|اسو|اوحش|اقل عاده|اقل التزام|بتقع مني|بفوت/.test(text);
   const wantsBest = /اقوي|احسن عاده|افضل عاده|انجح/.test(text);
   const wantsStreak = /سلسله|سلاسل|ستريك|اطول/.test(text);
   const wantsMotivation =

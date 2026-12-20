@@ -81,3 +81,17 @@ test('سؤال إضافة عادات لليوم نية عادة جديدة', () 
   assert.match(reply, /تمرين ٢٠ دقيقة/);
   assert.doesNotMatch(reply, /مش واضح لي/);
 });
+
+test('ايه الاسوء نية أضعف عادة', () => {
+  const stats = computeStats(demoHabits(), TODAY);
+  const reply = localCoachReply(stats, 'ايه الاسوء');
+  assert.match(reply, /أضعف عادة عندك «تمرين ٢٠ دقيقة»/);
+  assert.doesNotMatch(reply, /مش واضح لي/);
+});
+
+test('تعادل الإنجاز بين قراءة وتأمل بيتحسم بالسلسلة الأطول', () => {
+  const stats = computeStats(demoHabits(), TODAY);
+  assert.equal(stats.bestHabit.name, 'قراءة ٣٠ صفحة');
+  const reply = localCoachReply(stats, 'ايه احسن عاده التزم بيها');
+  assert.match(reply, /قراءة ٣٠ صفحة/);
+});
