@@ -244,6 +244,7 @@ class HabitStore extends ChangeNotifier {
       final Object? raw = data['habits'];
       if (raw is List) {
         final Set<String> remoteNames = <String>{};
+        final Set<String> remoteIds = <String>{};
         for (final Object? item in raw) {
           if (item is! Map) continue;
           final Habit remote;
@@ -253,6 +254,7 @@ class HabitStore extends ChangeNotifier {
             continue;
           }
           remoteNames.add(remote.name);
+          remoteIds.add(remote.id);
           final int index =
               _habits.indexWhere((Habit h) => h.id == remote.id);
           if (index == -1) {
@@ -262,11 +264,17 @@ class HabitStore extends ChangeNotifier {
           }
         }
         // الحساب عنده نسخته من العادات دي، فالمزروعة محليًا بتتشال
-        // عشان ما تظهرش مكررة في الشاشة.
+        // عشان ما تظهرش مكررة في الشاشة. شرط الـid مهم: عادات
+        // الحساب التجريبي على السيرفر هي كمان بادئة بـdemo-
+        // (demo-reading مثلًا)، فمن غيره هنمسح نسخة السيرفر نفسها
+        // ونفضّي الشاشة. اللي يتشال هو المحلي اللي مش موجود
+        // على السيرفر واسمه مكرر عنده بس.
         if (remoteNames.isNotEmpty) {
           _habits.removeWhere(
             (Habit h) =>
-                h.id.startsWith('demo-') && remoteNames.contains(h.name),
+                h.id.startsWith('demo-') &&
+                !remoteIds.contains(h.id) &&
+                remoteNames.contains(h.name),
           );
         }
         _habits
