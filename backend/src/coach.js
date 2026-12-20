@@ -14,18 +14,24 @@ export function computeStats(habits, today = new Date()) {
   const todayKey = dayKey(today);
   const doneToday = habits.filter((h) => h.doneDays.includes(todayKey)).length;
 
-  const perHabit = habits.map((habit) => {
-    const done = new Set(habit.doneDays);
-    let eligible = 0;
+  // نسبة الإنجاز في نافذة أيام فائتة (الأوفست ١ = إمبارح).
+  const rateInWindow = (done, fromOffset, toOffset) => {
     let doneCount = 0;
-    for (let i = 1; i <= 14; i += 1) {
-      eligible += 1;
+    for (let i = fromOffset; i <= toOffset; i += 1) {
       if (done.has(dayKey(addDays(today, -i)))) doneCount += 1;
     }
+    const eligible = toOffset - fromOffset + 1;
+    return Math.round((doneCount / eligible) * 100) / 100;
+  };
+
+  const perHabit = habits.map((habit) => {
+    const done = new Set(habit.doneDays);
     return {
       id: habit.id,
       name: habit.name,
-      completion14: eligible === 0 ? 0 : Math.round((doneCount / eligible) * 100) / 100,
+      completion7: rateInWindow(done, 1, 7),
+      previousCompletion7: rateInWindow(done, 8, 14),
+      completion14: rateInWindow(done, 1, 14),
       currentStreak: currentStreak(done, today),
       bestStreak: bestStreak(habit.doneDays),
       totalCheckins: habit.doneDays.length,
@@ -35,16 +41,24 @@ export function computeStats(habits, today = new Date()) {
 
   const byCompletion = [...perHabit].sort((a, b) => b.completion14 - a.completion14);
   const totalCheckins = perHabit.reduce((sum, h) => sum + h.totalCheckins, 0);
+  const average = (key) =>
+    perHabit.length === 0
+      ? 0
+      : Math.round((perHabit.reduce((sum, h) => sum + h[key], 0) / perHabit.length) * 100) / 100;
 
   return {
     totalHabits: habits.length,
     doneToday,
     todayProgress: habits.length === 0 ? 0 : Math.round((doneToday / habits.length) * 100) / 100,
     totalCheckins,
+    completion7: average('completion7'),
+    previousCompletion7: average('previousCompletion7'),
+    completion14: average('completion14'),
     bestCurrentStreak: perHabit.reduce((max, h) => Math.max(max, h.currentStreak), 0),
     bestHabit: byCompletion[0] ?? null,
     weakestHabit: byCompletion.length > 1 ? byCompletion[byCompletion.length - 1] : null,
     topRisk: risks.find((r) => !r.doneToday) ?? null,
+    remainingRisks: risks.filter((r) => !r.doneToday),
     risks,
     habits: perHabit,
   };
@@ -54,44 +68,198 @@ function percent(value) {
   return `${Math.round(value * 100)}٪`;
 }
 
+// تطبيع النص العربي عشان اختلاف الهمزات والتاء المربوطة
+// ميبوّظش فهم السؤال: «إنجازي» و«انجازى» و«إنجازى» واحد.
+function normalizeArabic(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/ـ/g, '')
+    .replace(/[إأآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// مرادفات شائعة لعادات العرض، عشان «الجيم» و«الميه» يتفهموا.
+const HABIT_SYNONYMS = [
+  { words: ['رياضه', 'جيم', 'تمرينات'], nameIncludes: 'تمرين' },
+  { words: ['كتاب', 'قرايه'], nameIncludes: 'قراءه' },
+  { words: ['ميه', 'مايه', 'شرب'], nameIncludes: 'ماء' },
+  { words: ['هدوء', 'استرخاء'], nameIncludes: 'تامل' },
+];
+
+const NAME_STOP_WORDS = new Set([
+  'دقيقه', 'دقايق', 'لتر', 'صفحه', 'صفحات', 'مره', 'مرات', 'يوم', 'كل',
+]);
+
+function findMentionedHabit(stats, normalizedText) {
+  // بنشيل «ال» التعريف من أول الكلمات: «التمرين» و«تمرين» واحد.
+  const stripAl = (w) => (w.startsWith('ال') && w.length > 4 ? w.slice(2) : w);
+  const tokens = new Set(normalizedText.split(' ').map(stripAl));
+  for (const habit of stats.habits) {
+    const nameWords = normalizeArabic(habit.name)
+      .split(' ')
+      .map(stripAl)
+      .filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !NAME_STOP_WORDS.has(w));
+    if (nameWords.some((w) => tokens.has(w))) return habit;
+  }
+  for (const synonym of HABIT_SYNONYMS) {
+    if (!synonym.words.some((w) => tokens.has(w))) continue;
+    const habit = stats.habits.find((h) =>
+      normalizeArabic(h.name).includes(synonym.nameIncludes),
+    );
+    if (habit) return habit;
+  }
+  return null;
+}
+
 // المحرك المحلي: نصيحة مبنية على أرقام المستخدم الفعلية،
-// وبيفهم نية بسيطة من رسالة المستخدم لو بعت واحدة.
+// وبيفهم نية السؤال (إنجاز آخر فترة / تركيز / خطر / عادة بعينها /
+// تحفيز) بدل ما يرد بنفس الملخص على كل حاجة.
 export function localCoachReply(stats, message = '') {
-  const text = String(message ?? '').trim();
+  const text = normalizeArabic(message);
 
   if (stats.totalHabits === 0) {
     return 'لسه معندكش عادات متسجلة. ابدأ بعادة واحدة صغيرة تقدر تعملها كل يوم، زي قراءة ١٠ دقايق، والسلسلة هتكبر لوحدها.';
   }
 
-  const wantsRisk = /خطر|سلسلة|هتقع|اكسر|أكسر/.test(text);
-  const wantsStats = /إحصائ|احصائ|تقدم|عامل|أخبار|اخبار|نسبة/.test(text);
-  const wantsNewHabit = /عادة جديدة|اقترح|أبدأ|ابدا/.test(text);
-  const isGreeting = /سلام|أهلا|اهلا|هاي|صباح|مساء/.test(text) && text.length < 30;
+  const isGreeting = /سلام|اهلا|هاي|صباح|مساء/.test(text) && text.length < 30;
+  const wantsHelp = /بتعمل ايه|تقدر تعمل|اسالك عن ايه|ساعدني افهمك|انت مين/.test(text);
+  const wantsThanks = /شكرا|تسلم|تمام كده|خلاص فهمت/.test(text);
+  const wantsProgress =
+    /انجاز|التزام|اخر فتره|اخر اسبوع|الاسبوع ده|تطور|تحسنت|اتحسنت|عامل ايه|اخباري|احصائ|تقدمي|نسبتي|ماشي ازاي|ادائي/.test(text);
+  const wantsFocus =
+    /اركز|تركيز|اولويه|ابدا بايه|ابدا منين|اعمل ايه|اخد بالي|خد بالي|انتباه|خطه|النهارده اعمل|المفروض اعمل/.test(text);
+  const wantsRisk = /خطر|هتقع|اكسر|ليه.*عالي|سبب|مهدد/.test(text);
+  const wantsWeakest = /اضعف|اسوا|اقل عاده|بتقع مني|بفوت/.test(text);
+  const wantsBest = /اقوي|احسن عاده|افضل عاده|انجح/.test(text);
+  const wantsStreak = /سلسله|سلاسل|ستريك|اطول/.test(text);
+  const wantsMotivation =
+    /مش قادر|تعبان|زهقت|محبط|احباط|كسلان|مش عايز|هبطل|استسلم|شجعني|حفزني/.test(text);
+  const wantsNewHabit = /عاده جديده|اقترح|ابدا عاده|ازود عاده/.test(text);
+  const mentioned = findMentionedHabit(stats, text);
+  const mentionedRisk = mentioned
+    ? stats.risks.find((r) => r.habitId === mentioned.id)
+    : null;
 
   const parts = [];
   if (isGreeting) parts.push('أهلًا بيك!');
 
-  if (wantsNewHabit) {
+  if (wantsHelp) {
+    parts.push(
+      'أنا بحلّل عاداتك وسلاسلك من بياناتك. اسألني مثلًا: «إنجازي آخر فترة عامل إيه؟» أو «أركز على إيه النهاردة؟» أو «ليه خطر التمرين عالي؟»، وأنا أجاوبك بأرقامك الفعلية.',
+    );
+  } else if (wantsThanks && !wantsProgress && !wantsFocus && !mentioned) {
+    parts.push('العفو، أنا معاك. سجّل عاداتك النهاردة وارجع اسألني في أي وقت.');
+  } else if (mentioned && mentionedRisk && (wantsRisk || /ليه|عامل|اخبار|وضع/.test(text))) {
+    parts.push(
+      `«${mentioned.name}» ${mentioned.doneToday ? 'متسجلة النهاردة وسلسلتها في أمان' : `لسه متسجلتش النهاردة، واحتمال كسر سلسلتها ${percent(mentionedRisk.risk)} (${mentionedRisk.level})`}.`,
+    );
+    parts.push(mentionedRisk.factors.join(' '));
+    if (!mentioned.doneToday) {
+      parts.push('لو عملتها بنسخة مصغّرة النهاردة، السلسلة هتعيش وده أهم من الكمال.');
+    }
+  } else if (wantsProgress) {
+    const delta = Math.round((stats.completion7 - stats.previousCompletion7) * 100);
+    const trend =
+      delta >= 5
+        ? `يعني اتحسّنت ${delta} نقطة عن الأسبوع اللي قبله`
+        : delta <= -5
+          ? `يعني تراجعت ${Math.abs(delta)} نقطة عن الأسبوع اللي قبله`
+          : 'يعني مستواك ثابت تقريبًا مقارنة بالأسبوع اللي قبله';
+    parts.push(
+      `آخر ٧ أيام نسبة إنجازك ${percent(stats.completion7)}، مقابل ${percent(stats.previousCompletion7)} في الـ٧ اللي قبلهم — ${trend}. وعلى آخر أسبوعين النسبة ${percent(stats.completion14)}.`,
+    );
+    if (stats.bestHabit) {
+      parts.push(
+        `أقوى عادة عندك «${stats.bestHabit.name}» (${percent(stats.bestHabit.completion14)} آخر أسبوعين، وسلسلتها الحالية ${stats.bestHabit.currentStreak} يوم).`,
+      );
+    }
+    if (stats.weakestHabit) {
+      parts.push(
+        `واللي تاخد بالك منه «${stats.weakestHabit.name}»: إنجازها ${percent(stats.weakestHabit.completion14)} بس آخر أسبوعين، وهي اللي ساحبة نسبتك لتحت.`,
+      );
+    }
+    parts.push(
+      `النهاردة سجّلت ${stats.doneToday} من ${stats.totalHabits} عادات لحد دلوقتي.`,
+    );
+  } else if (wantsFocus) {
+    if (stats.remainingRisks.length === 0) {
+      parts.push(
+        `مش محتاج تركز على حاجة تانية النهاردة — سجّلت كل عاداتك (${stats.totalHabits} من ${stats.totalHabits}) وسلاسلك كلها في أمان.`,
+      );
+    } else {
+      const [first, ...rest] = stats.remainingRisks;
+      parts.push(
+        `ركّز الأول على «${first.name}»، لأن احتمال كسر سلسلتها النهاردة ${percent(first.risk)} (${first.level}) وهو الأعلى. ${first.factors[0] ?? ''}`,
+      );
+      if (rest.length > 0) {
+        parts.push(
+          `بعدها بالترتيب: ${rest.map((r) => `«${r.name}» (${percent(r.risk)})`).join('، ثم ')}.`,
+        );
+      }
+      parts.push(
+        'ابدأ بالأولى دلوقتي ولو بنسخة مصغّرة منها، تسجيل اليوم أهم من إنك تعملها كاملة.',
+      );
+    }
+  } else if (wantsWeakest && stats.weakestHabit) {
+    const w = stats.weakestHabit;
+    parts.push(
+      `أضعف عادة عندك «${w.name}»: إنجازها ${percent(w.completion14)} آخر أسبوعين وسلسلتها الحالية ${w.currentStreak} يوم.`,
+    );
+    parts.push(
+      'الحل مش تزود مجهود، الحل تصغّرها أو تربطها بوقت ثابت في يومك لحد ما تبقى تلقائية.',
+    );
+  } else if (wantsBest && stats.bestHabit) {
+    const b = stats.bestHabit;
+    parts.push(
+      `أقوى عادة عندك «${b.name}»: إنجازها ${percent(b.completion14)} آخر أسبوعين، سلسلتها الحالية ${b.currentStreak} يوم وأطول سلسلة وصلتلها ${b.bestStreak} يوم. دي العادة اللي تبني عليها الباقي.`,
+    );
+  } else if (wantsMotivation) {
+    const target = stats.topRisk ?? stats.weakestHabit;
+    parts.push('طبيعي تيجي أيام تقيلة، والسلسلة مش بتقع عشان يوم وحش، بتقع لما اليوم يبقى اتنين ورا بعض.');
+    if (target) {
+      parts.push(
+        `متفكرش في كل العادات دلوقتي. اعمل «${target.name}» بنسخة مصغّرة جدًا وسجّلها، وبس كده النهاردة يبقى نجاح.`,
+      );
+    }
+  } else if (wantsStreak) {
+    const byStreak = [...stats.habits].sort((a, b) => b.currentStreak - a.currentStreak);
+    parts.push(
+      `سلاسلك الحالية: ${byStreak.map((h) => `«${h.name}» ${h.currentStreak} يوم`).join('، ')}.`,
+    );
+    if (stats.topRisk) {
+      parts.push(
+        `أكتر سلسلة محتاجة حماية النهاردة «${stats.topRisk.name}» (خطر كسرها ${percent(stats.topRisk.risk)}).`,
+      );
+    }
+  } else if (wantsNewHabit) {
     parts.push(
       'اقتراحي: اختار عادة صغيرة مربوطة بحاجة بتعملها أصلًا، زي ٥ دقايق تمدد بعد ما تصحى. الصغير اللي بيستمر أحسن من الكبير اللي بيقع بعد أسبوع.',
     );
+    if (stats.weakestHabit && stats.weakestHabit.completion14 < 0.6) {
+      parts.push(
+        `بس خد بالك: «${stats.weakestHabit.name}» لسه إنجازها ${percent(stats.weakestHabit.completion14)}، فالأولى تثبّتها قبل ما تزود عادة جديدة.`,
+      );
+    }
   } else if (wantsRisk && stats.topRisk) {
     const r = stats.topRisk;
     parts.push(
       `أكتر عادة مهددة النهاردة هي «${r.name}» — احتمال كسر سلسلتها ${percent(r.risk)} (${r.level}). ${r.factors.join(' ')}`,
     );
     parts.push('سجّلها بدري النهاردة ومتستناش لآخر اليوم، ده أسهل وقت السلسلة بتقع فيه.');
-  } else if (wantsStats) {
+  } else if (mentioned && mentionedRisk) {
     parts.push(
-      `عندك ${stats.totalHabits} عادات، سجّلت ${stats.doneToday} منها النهاردة (${percent(stats.todayProgress)})، وإجمالي تسجيلاتك ${stats.totalCheckins} يوم.`,
+      `«${mentioned.name}»: إنجازها ${percent(mentioned.completion14)} آخر أسبوعين، سلسلتها الحالية ${mentioned.currentStreak} يوم، و${mentioned.doneToday ? 'متسجلة النهاردة خلاص' : `لسه متسجلتش النهاردة وخطر كسر سلسلتها ${percent(mentionedRisk.risk)}`}.`,
     );
-    if (stats.bestHabit) {
-      parts.push(
-        `أقوى عادة عندك «${stats.bestHabit.name}» بنسبة إنجاز ${percent(stats.bestHabit.completion14)} في آخر أسبوعين وسلسلة حالية ${stats.bestHabit.currentStreak} يوم.`,
-      );
-    }
-  } else {
-    // الرد الافتراضي: ملخص النهاردة + أهم نصيحة.
+  } else if (text.length === 0) {
+    // من غير سؤال: ملخص النهاردة + أهم نصيحة.
     if (stats.doneToday === stats.totalHabits) {
       parts.push(
         `برافو، سجّلت كل عاداتك النهاردة (${stats.totalHabits} من ${stats.totalHabits}). كده سلاسلك كلها في أمان.`,
@@ -106,15 +274,22 @@ export function localCoachReply(stats, message = '') {
       parts.push(
         `ركّز على «${r.name}»: احتمال كسر سلسلتها ${percent(r.risk)}. ${r.factors[0] ?? ''}`,
       );
-    } else if (stats.weakestHabit && stats.weakestHabit.completion14 < 0.6) {
-      parts.push(
-        `أضعف عادة عندك «${stats.weakestHabit.name}» (${percent(stats.weakestHabit.completion14)} آخر أسبوعين). جرّب تصغّرها شوية أو تربطها بوقت ثابت، الاستمرارية أهم من الحجم.`,
-      );
     } else if (stats.bestHabit) {
+      parts.push(`ماشي كويس جدًا، خصوصًا في «${stats.bestHabit.name}». حافظ على نفس الإيقاع.`);
+    }
+  } else {
+    // سؤال مش مفهوم: منكررش نفس الملخص، نقول حدودنا ونوجّهه.
+    parts.push(
+      'أنا شاطر في تحليل أرقام عاداتك، بس سؤالك ده مش واضح لي كفاية عشان أجاوب عليه بدقة.',
+    );
+    if (stats.topRisk) {
       parts.push(
-        `ماشي كويس جدًا، خصوصًا في «${stats.bestHabit.name}». حافظ على نفس الإيقاع.`,
+        `أهم حاجة في بياناتك دلوقتي إن «${stats.topRisk.name}» خطر كسر سلسلتها ${percent(stats.topRisk.risk)} النهاردة.`,
       );
     }
+    parts.push(
+      'جرّب تسألني عن إنجازك آخر فترة، أو تركز على إيه النهاردة، أو ليه خطر عادة معينة عالي.',
+    );
   }
 
   return parts.join(' ');
