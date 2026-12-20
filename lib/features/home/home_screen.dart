@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/arabic_plural.dart';
+import '../../core/utils/risk_engine.dart';
 import '../../data/models/habit.dart';
 import '../../state/habit_store.dart';
 import '../common/empty_state.dart';
@@ -49,6 +50,16 @@ class HomeScreen extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                 sliver: SliverToBoxAdapter(child: _GreetingHeader()),
               ),
+              if (!store.isLoading && !store.isEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _RiskAlertCard(
+                      onOpenDetails: (Habit habit) =>
+                          _openDetails(context, habit),
+                    ),
+                  ),
+                ),
               if (store.isLoading)
                 const SliverFillRemaining(
                   hasScrollBody: false,
@@ -139,6 +150,79 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
       );
+  }
+}
+
+/// تنبيه ذكي: أعلى عادة مهددة بكسر سلسلتها النهاردة (خطر ٥٠٪ فأكثر).
+/// بيختفي لو كل العادات متسجلة أو الخطر منخفض.
+class _RiskAlertCard extends StatelessWidget {
+  const _RiskAlertCard({required this.onOpenDetails});
+
+  final void Function(Habit habit) onOpenDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final HabitStore store = context.watch<HabitStore>();
+
+    HabitRisk? top;
+    for (final HabitRisk risk in RiskEngine.evaluateAll(store.habits)) {
+      if (!risk.doneToday && risk.risk >= 0.5) {
+        top = risk;
+        break;
+      }
+    }
+    if (top == null) return const SizedBox.shrink();
+    final Habit? habit = store.byId(top.habitId);
+    if (habit == null) return const SizedBox.shrink();
+
+    final ColorScheme scheme = theme.colorScheme;
+    return Material(
+      color: scheme.errorContainer,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => onOpenDetails(habit),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(
+                Icons.warning_amber_rounded,
+                color: scheme.onErrorContainer,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'تنبيه: سلسلة «${top.name}» في خطر',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'احتمال كسرها النهاردة ${top.riskPercent}٪. '
+                      '${top.factors.first}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_left_rounded,
+                color: scheme.onErrorContainer,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

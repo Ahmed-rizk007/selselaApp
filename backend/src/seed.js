@@ -1,0 +1,109 @@
+// بيانات عرض جاهزة للمناقشة: حساب تجريبي بـ٤ عادات وتاريخ ٢١ يوم،
+// بأنماط مختلفة عشان درجات خطر كسر السلسلة تطلع مختلفة بين العادات.
+// التشغيل المتكرر آمن: بيصفّر بيانات الحساب التجريبي ويعيد بناءها.
+import { pathToFileURL } from 'node:url';
+
+import { hashPassword } from './auth.js';
+import { openDb } from './db.js';
+import { loadEnv } from './env.js';
+import { addDays, dayKey } from './risk.js';
+
+export const DEMO_EMAIL = 'demo@selsela.app';
+export const DEMO_PASSWORD = 'Demo1234';
+
+// الأنماط مكتوبة كأيام فائتة من آخر ٢١ يوم (٠ = النهاردة).
+const DEMO_HABITS = [
+  {
+    id: 'demo-reading',
+    name: 'قراءة ٣٠ صفحة',
+    iconIndex: 0,
+    colorValue: 4280391411, // أزرق
+    missedOffsets: [17, 9], // منتظمة جدًا ومسجلة النهاردة ← خطر منخفض
+  },
+  {
+    id: 'demo-water',
+    name: 'ماء ٢ لتر',
+    iconIndex: 1,
+    colorValue: 4281245291, // أخضر
+    missedOffsets: [0, 1, 6, 7, 13, 14, 20], // بتقع قريب ← خطر متوسط/عالي
+  },
+  {
+    id: 'demo-exercise',
+    name: 'تمرين ٢٠ دقيقة',
+    iconIndex: 2,
+    colorValue: 4294924066, // برتقالي
+    missedOffsets: [0, 1, 2, 3, 5, 7, 9, 11, 14, 16, 18, 20], // متقطعة ← خطر عالي
+  },
+  {
+    id: 'demo-meditation',
+    name: 'تأمل ١٠ دقايق',
+    iconIndex: 3,
+    colorValue: 4287137928, // بنفسجي
+    missedOffsets: [0, 8, 16], // كويسة بس لسه مسجلتش النهاردة ← خطر منخفض/متوسط
+  },
+];
+
+export function seed(db, today = new Date()) {
+  const now = new Date().toISOString();
+  let user = db.prepare('SELECT * FROM users WHERE email = ?').get(DEMO_EMAIL);
+  if (!user) {
+    const id = 'u-demo';
+    db.prepare(
+      'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(id, 'مستخدم العرض', DEMO_EMAIL, hashPassword(DEMO_PASSWORD), now);
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  } else {
+    // نضمن إن باسورد العرض ثابت مهما اتغيرت البيانات.
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+      hashPassword(DEMO_PASSWORD),
+      user.id,
+    );
+  }
+
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM checkins WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM habits WHERE user_id = ?').run(user.id);
+
+    const insertHabit = db.prepare(`
+      INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+    `);
+    const insertDay = db.prepare(
+      'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',
+    );
+
+    const createdAt = addDays(today, -21).toISOString();
+    for (const habit of DEMO_HABITS) {
+      insertHabit.run(
+        habit.id,
+        user.id,
+        habit.name,
+        habit.iconIndex,
+        habit.colorValue,
+        createdAt,
+        now,
+      );
+      for (let offset = 0; offset <= 20; offset += 1) {
+        if (habit.missedOffsets.includes(offset)) continue;
+        insertDay.run(user.id, habit.id, dayKey(addDays(today, -offset)));
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return user;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  loadEnv();
+  const db = openDb();
+  seed(db);
+  db.close();
+  console.log('بيانات العرض جاهزة.');
+  console.log(`الإيميل: ${DEMO_EMAIL}`);
+  console.log(`الباسورد: ${DEMO_PASSWORD}`);
+}

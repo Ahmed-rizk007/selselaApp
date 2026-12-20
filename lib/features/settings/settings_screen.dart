@@ -3,9 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../state/appearance_store.dart';
+import '../../state/auth_store.dart';
 import '../../state/habit_store.dart';
 
-/// الإعدادات: المظهر + إدارة البيانات + معلومات التطبيق.
+/// الإعدادات: الحساب + المظهر + إدارة البيانات + معلومات التطبيق.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -14,12 +15,62 @@ class SettingsScreen extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppearanceStore appearance = context.watch<AppearanceStore>();
     final HabitStore store = context.watch<HabitStore>();
+    final AuthStore auth = context.watch<AuthStore>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
         children: <Widget>[
+          const _SectionLabel('الحساب'),
+          Container(
+            decoration: AppTheme.cardDecoration(context),
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.person_outline_rounded),
+                  title: Text(auth.userName ?? 'مستخدم سِلسلة'),
+                  subtitle: Text(
+                    auth.userEmail ?? '',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    store.syncState == SyncState.ok
+                        ? Icons.cloud_done_outlined
+                        : store.syncState == SyncState.syncing
+                            ? Icons.sync_rounded
+                            : Icons.cloud_off_outlined,
+                  ),
+                  title: const Text('حالة المزامنة'),
+                  subtitle: Text(
+                    store.syncLabel,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: 'زامِن دلوقتي',
+                    onPressed: () => store.syncNow(),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    Icons.logout_rounded,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: Text(
+                    'تسجيل الخروج',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                  onTap: () => _logout(context, auth),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
           const _SectionLabel('المظهر'),
           Container(
             padding: const EdgeInsets.all(16),
@@ -152,7 +203,7 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'كل البيانات محفوظة على جهازك فقط — التطبيق شغّال أوفلاين ١٠٠٪.',
+                        'بياناتك محفوظة على جهازك وبتتزامن مع حسابك لما الإنترنت يتوفر — التطبيق شغّال أوفلاين كمان.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -166,6 +217,20 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _logout(BuildContext context, AuthStore auth) async {
+    final bool ok = await _confirm(
+      context,
+      title: 'تسجيل الخروج',
+      message: 'هتخرج من حسابك وترجع لصفحة الدخول. '
+          'عاداتك هتفضل محفوظة على الجهاز وفي حسابك.',
+      confirmLabel: 'خروج',
+      destructive: true,
+    );
+    if (!ok) return;
+    await auth.logout();
+    // AuthGate هيرجّع لصفحة الدخول تلقائيًا.
   }
 
   Future<void> _restoreDemo(BuildContext context, HabitStore store) async {

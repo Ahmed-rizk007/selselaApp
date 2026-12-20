@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/coach_screen.dart';
 import '../home/home_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 
-/// الإطار الخارجي: شريط تنقل سفلي + الشاشات الثلاث الأساسية.
+/// الإطار الخارجي: شريط تنقل سفلي + الشاشات الأساسية.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -24,6 +25,7 @@ class _AppShellState extends State<AppShell> {
         children: const <Widget>[
           HomeScreen(),
           StatsScreen(),
+          CoachScreen(),
           SettingsScreen(),
         ],
       ),
@@ -40,6 +42,11 @@ class _AppShellState extends State<AppShell> {
             icon: Icon(Icons.insights_outlined),
             selectedIcon: Icon(Icons.insights),
             label: 'الإحصائيات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.smart_toy_outlined),
+            selectedIcon: Icon(Icons.smart_toy),
+            label: 'المدرب',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

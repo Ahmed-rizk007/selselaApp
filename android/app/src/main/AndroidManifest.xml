@@ -1,9 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- الاتصال بالباك إند (تسجيل الدخول والمزامنة والمدرب الذكي) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="سِلسلة"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true">
+        <!-- usesCleartextTraffic مفعّلة عشان الباك إند المحلي وقت العرض
+             بيشتغل HTTP على الشبكة المحلية/المحاكي. في الإنتاج لازم
+             تتشال ويبقى الاتصال HTTPS بس. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
