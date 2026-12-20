@@ -135,7 +135,7 @@ export function localCoachReply(stats, message = '') {
   const wantsProgress =
     /انجاز|التزام|اخر فتره|اخر اسبوع|الاسبوع ده|تطور|تحسنت|اتحسنت|عامل ايه|اخباري|احصائ|تقدمي|نسبتي|ماشي ازاي|ادائي/.test(text);
   const wantsFocus =
-    /اركز|تركيز|اولويه|ابدا بايه|ابدا منين|اعمل ايه|اخد بالي|خد بالي|انتباه|خطه|النهارده اعمل|المفروض اعمل/.test(text);
+    /اركز|تركيز|اولويه|تنصحني|نصيحه|انصحني|نصيحتك|ابدا بايه|ابدا منين|اعمل ايه|اخد بالي|خد بالي|انتباه|خطه|النهارده اعمل|المفروض اعمل/.test(text);
   const wantsRisk = /خطر|هتقع|اكسر|ليه.*عالي|سبب|مهدد/.test(text);
   const wantsWeakest = /اضعف|اسوا|اقل عاده|بتقع مني|بفوت/.test(text);
   const wantsBest = /اقوي|احسن عاده|افضل عاده|انجح/.test(text);
@@ -151,7 +151,16 @@ export function localCoachReply(stats, message = '') {
   const parts = [];
   if (isGreeting) parts.push('أهلًا بيك!');
 
-  if (wantsHelp) {
+  const greetingOnly =
+    isGreeting && !wantsHelp && !wantsThanks && !wantsProgress && !wantsFocus &&
+    !wantsRisk && !wantsWeakest && !wantsBest && !wantsStreak &&
+    !wantsMotivation && !wantsNewHabit && !mentioned;
+
+  if (greetingOnly) {
+    parts.push(
+      'أنا مدربك الذكي، بحلّل عاداتك وسلاسلك من بياناتك. اسألني مثلًا: «إنجازي آخر فترة عامل إيه؟» أو «تنصحني بإيه النهاردة؟» أو «ليه خطر التمرين عالي؟».',
+    );
+  } else if (wantsHelp) {
     parts.push(
       'أنا بحلّل عاداتك وسلاسلك من بياناتك. اسألني مثلًا: «إنجازي آخر فترة عامل إيه؟» أو «أركز على إيه النهاردة؟» أو «ليه خطر التمرين عالي؟»، وأنا أجاوبك بأرقامك الفعلية.',
     );
