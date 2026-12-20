@@ -16,29 +16,29 @@ const DEMO_HABITS = [
   {
     id: 'demo-reading',
     name: 'قراءة ٣٠ صفحة',
-    iconIndex: 0,
-    colorValue: 4280391411, // أزرق
+    iconIndex: 1, // menu_book في HabitCatalog
+    colorValue: 4280191144, // 0xFF1E88A8
     missedOffsets: [17, 9], // منتظمة جدًا ومسجلة النهاردة ← خطر منخفض
   },
   {
     id: 'demo-water',
     name: 'ماء ٢ لتر',
-    iconIndex: 1,
-    colorValue: 4281245291, // أخضر
+    iconIndex: 0, // water_drop في HabitCatalog
+    colorValue: 4281245291, // 0xFF2E9E6B
     missedOffsets: [0, 1, 6, 7, 13, 14, 20], // بتقع قريب ← خطر متوسط/عالي
   },
   {
     id: 'demo-exercise',
     name: 'تمرين ٢٠ دقيقة',
     iconIndex: 2,
-    colorValue: 4294924066, // برتقالي
+    colorValue: 4292903226, // 0xFFE0813A
     missedOffsets: [0, 1, 2, 3, 5, 7, 9, 11, 14, 16, 18, 20], // متقطعة ← خطر عالي
   },
   {
     id: 'demo-meditation',
     name: 'تأمل ١٠ دقايق',
     iconIndex: 3,
-    colorValue: 4287137928, // بنفسجي
+    colorValue: 4286274774, // 0xFF7B5CD6
     missedOffsets: [0, 8, 16], // كويسة بس لسه مسجلتش النهاردة ← خطر منخفض/متوسط
   },
 ];
