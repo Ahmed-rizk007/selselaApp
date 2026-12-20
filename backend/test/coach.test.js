@@ -73,3 +73,11 @@ test('تنصحني بإيه نية تركيز وأولوية', () => {
   assert.match(reply, /ركّز الأول على «تمرين ٢٠ دقيقة»/);
   assert.doesNotMatch(reply, /مش واضح لي/);
 });
+
+test('سؤال إضافة عادات لليوم نية عادة جديدة', () => {
+  const stats = computeStats(demoHabits(), TODAY);
+  const reply = localCoachReply(stats, 'ايه العادات اللي ممكن اضيفها ل يومي تحسن منه');
+  assert.match(reply, /اقتراحات صغيرة/);
+  assert.match(reply, /تمرين ٢٠ دقيقة/);
+  assert.doesNotMatch(reply, /مش واضح لي/);
+});

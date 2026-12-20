@@ -142,7 +142,8 @@ export function localCoachReply(stats, message = '') {
   const wantsStreak = /سلسله|سلاسل|ستريك|اطول/.test(text);
   const wantsMotivation =
     /مش قادر|تعبان|زهقت|محبط|احباط|كسلان|مش عايز|هبطل|استسلم|شجعني|حفزني/.test(text);
-  const wantsNewHabit = /عاده جديده|اقترح|ابدا عاده|ازود عاده/.test(text);
+  const wantsNewHabit =
+    /عاده جديده|اقترح|ابدا عاده|ازود|اضيف|اضيفها|عادات.*يومي|يومي.*عادات|احسن يومي|تحسن منه|عادات جديده/.test(text);
   const mentioned = findMentionedHabit(stats, text);
   const mentionedRisk = mentioned
     ? stats.risks.find((r) => r.habitId === mentioned.id)
@@ -250,7 +251,7 @@ export function localCoachReply(stats, message = '') {
     }
   } else if (wantsNewHabit) {
     parts.push(
-      'اقتراحي: اختار عادة صغيرة مربوطة بحاجة بتعملها أصلًا، زي ٥ دقايق تمدد بعد ما تصحى. الصغير اللي بيستمر أحسن من الكبير اللي بيقع بعد أسبوع.',
+      'اقتراحات صغيرة تقدر تبدأ بواحدة منها: ٥ دقايق تمدد بعد ما تصحى، أو ترتيب مكتبك قبل النوم، أو صفحة واحدة قراءة قبل الموبايل. اختار واحدة مربوطة بحاجة بتعملها أصلًا، فالصغير اللي بيستمر أحسن من الكبير اللي بيقع بعد أسبوع.',
     );
     if (stats.weakestHabit && stats.weakestHabit.completion14 < 0.6) {
       parts.push(
@@ -343,9 +344,15 @@ async function aiCoachReply(stats, message) {
     'متكررش نفس النصيحة بصيغ مختلفة، ومتستخدمش قوائم طويلة. ' +
     `بيانات المستخدم الحالية: ${JSON.stringify(summary)}`;
 
+  // الأبلكيشن بيستنى الرد ٨ ثواني بس، فميزانية محاولات الـAI كلها
+  // لازم تخلص قبلها، وإلا الرد يوصل بعد ما الأبلكيشن يستسلم ويعرض
+  // «مش قادر أوصل للسيرفر» رغم إن السيرفر شغال.
+  const deadline = Date.now() + 7000;
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) break;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
+    const timeout = setTimeout(() => controller.abort(), remaining);
     try {
       const response = await fetch(url, {
         method: 'POST',
