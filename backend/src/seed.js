@@ -43,39 +43,40 @@ const DEMO_HABITS = [
   },
 ];
 
-export function seed(db, today = new Date()) {
+export async function seed(db, today = new Date()) {
+  await db.ready;
   const now = new Date().toISOString();
-  let user = db.prepare('SELECT * FROM users WHERE email = ?').get(DEMO_EMAIL);
-  if (!user) {
-    const id = 'u-demo';
-    db.prepare(
-      'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(id, 'مستخدم العرض', DEMO_EMAIL, hashPassword(DEMO_PASSWORD), now);
-    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  } else {
-    // نضمن إن باسورد العرض ثابت مهما اتغيرت البيانات.
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
-      hashPassword(DEMO_PASSWORD),
-      user.id,
-    );
-  }
+  const existing = await db.get('SELECT * FROM users WHERE email = ?', DEMO_EMAIL);
+  const user = existing ?? {
+    id: 'u-demo',
+    name: 'مستخدم العرض',
+    email: DEMO_EMAIL,
+    created_at: now,
+  };
 
-  db.exec('BEGIN');
-  try {
-    db.prepare('DELETE FROM checkins WHERE user_id = ?').run(user.id);
-    db.prepare('DELETE FROM habits WHERE user_id = ?').run(user.id);
+  // كل الكتابة في معاملة واحدة ذرّية على المصدرين (محلي أو Turso):
+  // يا حساب العرض يتبني كامل، يا ميحصلش أي تغيير.
+  const statements = [
+    existing
+      ? {
+          // نضمن إن باسورد العرض ثابت مهما اتغيرت البيانات.
+          sql: 'UPDATE users SET password_hash = ? WHERE id = ?',
+          args: [hashPassword(DEMO_PASSWORD), user.id],
+        }
+      : {
+          sql: 'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+          args: [user.id, user.name, DEMO_EMAIL, hashPassword(DEMO_PASSWORD), now],
+        },
+    { sql: 'DELETE FROM checkins WHERE user_id = ?', args: [user.id] },
+    { sql: 'DELETE FROM habits WHERE user_id = ?', args: [user.id] },
+  ];
 
-    const insertHabit = db.prepare(`
-      INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 7)
-    `);
-    const insertDay = db.prepare(
-      'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',
-    );
-
-    const createdAt = addDays(today, -21).toISOString();
-    for (const habit of DEMO_HABITS) {
-      insertHabit.run(
+  const createdAt = addDays(today, -21).toISOString();
+  for (const habit of DEMO_HABITS) {
+    statements.push({
+      sql: `INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, 7)`,
+      args: [
         habit.id,
         user.id,
         habit.name,
@@ -83,27 +84,40 @@ export function seed(db, today = new Date()) {
         habit.colorValue,
         createdAt,
         now,
-      );
-      for (let offset = 0; offset <= 20; offset += 1) {
-        if (habit.missedOffsets.includes(offset)) continue;
-        insertDay.run(user.id, habit.id, dayKey(addDays(today, -offset)));
-      }
+      ],
+    });
+    for (let offset = 0; offset <= 20; offset += 1) {
+      if (habit.missedOffsets.includes(offset)) continue;
+      statements.push({
+        sql: 'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',
+        args: [user.id, habit.id, dayKey(addDays(today, -offset))],
+      });
     }
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
   }
+  await db.transaction(statements);
   return user;
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   loadEnv();
-  const db = openDb();
-  seed(db);
-  db.close();
-  console.log('بيانات العرض جاهزة.');
+  let db;
+  try {
+    // لو متغيرات Turso مضبوطة، الـ seed بيروح لقاعدة البيانات
+    // الأونلاين؛ لو مش مضبوطة، بيشتغل محلي زي ما هو بالظبط.
+    db = openDb();
+    await db.ready;
+    await seed(db);
+  } catch (error) {
+    console.error(`الـ seed فشل: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(
+    db.kind === 'turso'
+      ? 'بيانات العرض جاهزة على Turso (أونلاين).'
+      : 'بيانات العرض جاهزة محليًا.',
+  );
+  await db.close();
   console.log(`الإيميل: ${DEMO_EMAIL}`);
   console.log(`الباسورد: ${DEMO_PASSWORD}`);
 }

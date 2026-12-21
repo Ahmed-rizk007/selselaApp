@@ -10,6 +10,8 @@ const tempDir = mkdtempSync(join(tmpdir(), 'selsela-backend-test-'));
 process.env.DB_PATH = join(tempDir, 'test.db');
 process.env.JWT_SECRET = 'test-secret';
 delete process.env.AI_API_KEY; // المدرب لازم يشتغل بالمحرّك المحلي في الاختبارات
+delete process.env.TURSO_DATABASE_URL; // الاختبارات على قاعدة محلية مؤقتة دايمًا
+delete process.env.TURSO_AUTH_TOKEN;
 
 const { createServer } = await import('../src/server.js');
 const { seed, DEMO_EMAIL, DEMO_PASSWORD } = await import('../src/seed.js');
@@ -25,7 +27,7 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  server.db.close();
+  await server.db.close();
   rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -202,8 +204,8 @@ test('عزل المستخدمين: كل واحد يشوف عاداته بس', as
 });
 
 test('خطر كسر السلسلة والمدرب المحلي وحساب العرض', async () => {
-  seed(server.db, new Date('2026-12-20T12:00:00'));
-  seed(server.db, new Date('2026-12-20T12:00:00')); // التكرار آمن
+  await seed(server.db, new Date('2026-12-20T12:00:00'));
+  await seed(server.db, new Date('2026-12-20T12:00:00')); // التكرار آمن
 
   const login = await api('/auth/login', {
     method: 'POST',
@@ -312,8 +314,9 @@ test('ترحيل قاعدة بيانات قديمة من غير عمود اله�
   old.close();
 
   const db = openDb(path);
-  const row = db.prepare('SELECT weekly_goal FROM habits WHERE id = ?').get('h1');
+  await db.ready;
+  const row = await db.get('SELECT weekly_goal FROM habits WHERE id = ?', 'h1');
   assert.equal(row.weekly_goal, 7);
-  db.close();
+  await db.close();
   rmSync(dir, { recursive: true, force: true });
 });

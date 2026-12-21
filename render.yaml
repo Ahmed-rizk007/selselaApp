@@ -1,0 +1,49 @@
+# Render Blueprint — نشر باك إند سِلسلة مجانًا على Render
+# مع قاعدة بيانات Turso الدائمة (البيانات بره السيرفر، فمتضيعش
+# مع كل نشر). الخطة free من غير بطاقة ائتمان؛ الخدمة بتنام بعد
+# فترة خمول وأول طلب بعدها بياخد وقت أطول (cold start) — ده طبيعي.
+#
+# كل المتغيرات اللي تحت sync: false معناها Render هيسأل عن قيمتها
+# وقت إنشاء الخدمة ومش هتتخزن في Git أبدًا. القيم بيحطها أحمد
+# بنفسه في لوحة تحكم Render — التوكنات والمفاتيح عمرها ما تتحط
+# في الملف ده ولا في الشات ولا على GitHub.
+services:
+  - type: web
+    name: selsela-backend
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      # Node 24 عشان node:sqlite المدمجة تشتغل من غير أي أعلام.
+      - key: NODE_VERSION
+        value: "24"
+      # قاعدة بيانات Turso (الاتنين لازم مع بعض، وإلا السيرفر
+      # بيقع برسالة واضحة بدل ما يشتغل على ملف محلي مؤقت).
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # سر توقيع JWT: نص طويل عشوائي من عندك، مش باسورد بتستخدمه
+      # في حتة تانية. تغييره بعدين بيخرّج كل المستخدمين (تسجيل جديد).
+      - key: JWT_SECRET
+        sync: false
+      # المدرب الذكي — اختياري: سيب AI_API_KEY فاضي والمدرب
+      # هيشتغل بالمحرّك المحلي. AI_API_URL وAI_MODEL ليهم قيم
+      # افتراضية في الكود لو اتسابوا فاضيين.
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_API_URL
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      # مزود احتياطي اختياري للمدرب (مثال Groq المجاني).
+      - key: AI2_API_KEY
+        sync: false
+      - key: AI2_API_URL
+        sync: false
+      - key: AI2_MODEL
+        sync: false

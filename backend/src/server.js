@@ -1,5 +1,6 @@
 // سيرفر سِلسلة: HTTP API من مكتبة node:http المدمجة فقط.
-// الطبقات: مصادقة JWT ← تحقق من الملكية ← قاعدة بيانات SQLite،
+// الطبقات: مصادقة JWT ← تحقق من الملكية ← قاعدة بيانات (SQLite محلية
+// افتراضيًا، أو Turso أونلاين لو متغيراتها مضبوطة — شوف src/db.js)،
 // وفوقها طبقة ذكاء (خطر كسر السلسلة + المدرب الذكي).
 import { createServer as createHttpServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
@@ -73,7 +74,7 @@ function readBody(req) {
 // التحقق من التوكن: كل endpoint محمي بيعدي من هنا الأول،
 // ومعرف المستخدم بييجي من التوكن نفسه مش من جسم الطلب،
 // فمحدش يقدر يطلب بيانات مستخدم تاني.
-function requireUser(req, db) {
+async function requireUser(req, db) {
   const header = req.headers.authorization ?? '';
   const [scheme, token] = header.split(' ');
   if (scheme !== 'Bearer' || !token) {
@@ -81,9 +82,10 @@ function requireUser(req, db) {
   }
   const claims = verifyToken(token);
   if (!claims) throw new HttpError(401, 'جلستك انتهت، سجّل دخول من جديد.');
-  const user = db
-    .prepare('SELECT id, name, email FROM users WHERE id = ?')
-    .get(claims.sub);
+  const user = await db.get(
+    'SELECT id, name, email FROM users WHERE id = ?',
+    claims.sub,
+  );
   if (!user) throw new HttpError(401, 'الحساب ده مش موجود.');
   return user;
 }
@@ -145,55 +147,66 @@ function validateHabit(raw) {
 // المزامنة: بنقارن updatedAt، والأحدث يكسب.
 // كده التطبيق يقدر يشتغل أوفلاين ويرفع تغييراته لما النت يرجع،
 // والحذف بيتنقل كعلامة deleted بدل ما العادة ترجع تظهر من جهاز تاني.
-function syncHabits(db, userId, incoming) {
-  const select = db.prepare('SELECT * FROM habits WHERE user_id = ? AND id = ?');
-  const upsert = db.prepare(`
-    INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, id) DO UPDATE SET
-      name = excluded.name,
-      icon_index = excluded.icon_index,
-      color_value = excluded.color_value,
-      created_at = excluded.created_at,
-      updated_at = excluded.updated_at,
-      deleted = excluded.deleted,
-      weekly_goal = excluded.weekly_goal
-  `);
-  const clearDays = db.prepare('DELETE FROM checkins WHERE user_id = ? AND habit_id = ?');
-  const insertDay = db.prepare(
-    'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',
+async function syncHabits(db, userId, incoming) {
+  // بنقرأ النسخ الحالية الأول عشان نقرر مين يكسب، وبعدين بنكتب
+  // كل التغييرات في معاملة واحدة ذرّية على المصدرين (محلي أو Turso).
+  const existingRows = await db.all(
+    'SELECT id, updated_at FROM habits WHERE user_id = ?',
+    userId,
   );
+  const existingById = new Map(existingRows.map((row) => [row.id, row.updated_at]));
 
-  db.exec('BEGIN');
-  try {
-    for (const habit of incoming) {
-      const existing = select.get(userId, habit.id);
-      if (existing && new Date(existing.updated_at) >= new Date(habit.updatedAt)) {
-        continue; // نسخة السيرفر أحدث أو مساوية، منلمسهاش
-      }
-      upsert.run(
-        habit.id,
-        userId,
-        habit.name,
-        habit.iconIndex,
-        habit.colorValue,
-        habit.createdAt,
-        habit.updatedAt,
-        habit.deleted ? 1 : 0,
-        habit.weeklyGoal,
-      );
-      clearDays.run(userId, habit.id);
-      for (const day of habit.doneDays) insertDay.run(userId, habit.id, day);
+  const statements = [];
+  for (const habit of incoming) {
+    const existingUpdatedAt = existingById.get(habit.id);
+    if (
+      existingUpdatedAt &&
+      new Date(existingUpdatedAt) >= new Date(habit.updatedAt)
+    ) {
+      continue; // نسخة السيرفر أحدث أو مساوية، منلمسهاش
     }
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
+    // لو نفس العادة اتكررت في نفس الطلب، المقارنة الجاية تبقى
+    // ضد النسخة اللي لسه قابلينها — زي السلوك القديم بالظبط.
+    existingById.set(habit.id, habit.updatedAt);
+    statements.push(
+      {
+        sql: `INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(user_id, id) DO UPDATE SET
+                name = excluded.name,
+                icon_index = excluded.icon_index,
+                color_value = excluded.color_value,
+                created_at = excluded.created_at,
+                updated_at = excluded.updated_at,
+                deleted = excluded.deleted,
+                weekly_goal = excluded.weekly_goal`,
+        args: [
+          habit.id,
+          userId,
+          habit.name,
+          habit.iconIndex,
+          habit.colorValue,
+          habit.createdAt,
+          habit.updatedAt,
+          habit.deleted ? 1 : 0,
+          habit.weeklyGoal,
+        ],
+      },
+      {
+        sql: 'DELETE FROM checkins WHERE user_id = ? AND habit_id = ?',
+        args: [userId, habit.id],
+      },
+      ...habit.doneDays.map((day) => ({
+        sql: 'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',
+        args: [userId, habit.id, day],
+      })),
+    );
   }
+  await db.transaction(statements);
 }
 
 export function createServer(options = {}) {
-  const db = openDb(options.dbPath);
+  const db = openDb(options);
   // تجزئة وهمية عشان زمن رد «إيميل مش موجود» يبقى زي «باسورد غلط».
   const dummyHash = hashPassword('not-a-real-password');
 
@@ -206,27 +219,49 @@ export function createServer(options = {}) {
       if (method === 'OPTIONS') return sendJson(res, 204, {});
 
       if (method === 'GET' && path === '/health') {
+        // الصحة معناها قاعدة البيانات جاهزة فعلًا (المخطط اتعمل)،
+        // مش بس إن العملية عايشة — عشان Render ميحوّلش ترافيك بدري.
+        try {
+          await db.ready;
+        } catch {
+          return sendJson(res, 503, {
+            ok: false,
+            service: 'selsela-backend',
+            database: db.kind,
+            error: 'قاعدة البيانات مش جاهزة.',
+            time: new Date().toISOString(),
+          });
+        }
         return sendJson(res, 200, {
           ok: true,
           service: 'selsela-backend',
+          database: db.kind,
           time: new Date().toISOString(),
         });
       }
+
+      // مفيش أي طلب بيخدم قبل ما المخطط يجهز على المصدرين.
+      await db.ready;
 
       if (method === 'POST' && path === '/auth/register') {
         const { name, email, password } = validateCredentials(await readBody(req), {
           requireName: true,
         });
-        const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+        const existing = await db.get('SELECT id FROM users WHERE email = ?', email);
         if (existing) throw new HttpError(409, 'الإيميل ده مسجل قبل كده، سجّل دخول.');
         const user = {
           id: `u${Date.now()}${Math.random().toString(36).slice(2, 8)}`,
           name,
           email,
         };
-        db.prepare(
+        await db.run(
           'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-        ).run(user.id, name, email, hashPassword(password), new Date().toISOString());
+          user.id,
+          name,
+          email,
+          hashPassword(password),
+          new Date().toISOString(),
+        );
         return sendJson(res, 201, { token: signToken(user), user });
       }
 
@@ -234,7 +269,7 @@ export function createServer(options = {}) {
         const { email, password } = validateCredentials(await readBody(req), {
           requireName: false,
         });
-        const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        const row = await db.get('SELECT * FROM users WHERE email = ?', email);
         const passwordOk = verifyPassword(password, row?.password_hash ?? dummyHash);
         if (!row || !passwordOk) {
           throw new HttpError(401, 'الإيميل أو الباسورد غلط.');
@@ -248,7 +283,7 @@ export function createServer(options = {}) {
       if (!protectedPaths.includes(path)) {
         throw new HttpError(404, 'المسار ده مش موجود.');
       }
-      const user = requireUser(req, db);
+      const user = await requireUser(req, db);
 
       if (method === 'GET' && path === '/auth/me') {
         return sendJson(res, 200, { user: publicUser(user) });
@@ -261,7 +296,7 @@ export function createServer(options = {}) {
       }
 
       if (method === 'GET' && path === '/habits') {
-        return sendJson(res, 200, { habits: listUserHabits(db, user.id) });
+        return sendJson(res, 200, { habits: await listUserHabits(db, user.id) });
       }
 
       if (method === 'POST' && path === '/sync') {
@@ -269,8 +304,8 @@ export function createServer(options = {}) {
         if (!Array.isArray(body?.habits)) {
           throw new HttpError(400, 'ابعت قائمة العادات في حقل habits.');
         }
-        syncHabits(db, user.id, body.habits.map(validateHabit));
-        return sendJson(res, 200, { habits: listUserHabits(db, user.id) });
+        await syncHabits(db, user.id, body.habits.map(validateHabit));
+        return sendJson(res, 200, { habits: await listUserHabits(db, user.id) });
       }
 
       // today اختيارية عشان التطبيق يبعت تاريخ جهازه،
@@ -281,7 +316,7 @@ export function createServer(options = {}) {
         : parseDayKey(dayKey(new Date()));
 
       if (method === 'GET' && path === '/ai/risk') {
-        const habits = listUserHabits(db, user.id);
+        const habits = await listUserHabits(db, user.id);
         return sendJson(res, 200, { risks: allRisks(habits, today) });
       }
 
@@ -299,7 +334,7 @@ export function createServer(options = {}) {
           )
           .slice(-6)
           .map((item) => ({ role: item.role, content: item.text.slice(0, 500) }));
-        const habits = listUserHabits(db, user.id);
+        const habits = await listUserHabits(db, user.id);
         const result = await coachReply(habits, message, today, history);
         return sendJson(res, 200, result);
       }
@@ -326,9 +361,23 @@ function lanAddresses() {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const port = Number(process.env.PORT) || 3000;
-  const server = createServer();
+  let server;
+  try {
+    server = createServer();
+    // منسمعش على البورت قبل ما قاعدة البيانات تجهز؛ لو Turso
+    // مش واصلة أو الإعدادات ناقصة، نقع بصوت عالي بدل خدمة مكسورة.
+    await server.db.ready;
+  } catch (error) {
+    console.error(`مش قادر أشغّل السيرفر: ${error.message}`);
+    process.exit(1);
+  }
   server.listen(port, '0.0.0.0', () => {
     console.log(`سيرفر سِلسلة شغال على http://localhost:${port}`);
+    console.log(
+      server.db.kind === 'turso'
+        ? 'قاعدة البيانات: Turso (أونلاين، البيانات محفوظة بره السيرفر).'
+        : 'قاعدة البيانات: ملف SQLite محلي.',
+    );
     for (const address of lanAddresses()) {
       console.log(`من الموبايل على نفس شبكة الواي فاي: http://${address}:${port}`);
     }
