@@ -67,6 +67,13 @@ test('التحية لوحدها ترحيب وأمثلة، مش رسالة عدم
   assert.doesNotMatch(reply, /مش واضح لي/);
 });
 
+test('ازيك تحية ترحيب، مش رسالة عدم فهم', () => {
+  const stats = computeStats(demoHabits(), TODAY);
+  const reply = localCoachReply(stats, 'ازيك');
+  assert.match(reply, /أهلًا بيك/);
+  assert.doesNotMatch(reply, /مش واضح لي/);
+});
+
 test('تنصحني بإيه نية تركيز وأولوية', () => {
   const stats = computeStats(demoHabits(), TODAY);
   const reply = localCoachReply(stats, 'تنصحني ب ايه');
@@ -102,4 +109,106 @@ test('ايه اللي أنجزته النهاردة نية إنجاز اليوم
   assert.match(reply, /النهاردة سجّلت 1 من 4/);
   assert.match(reply, /قراءة ٣٠ صفحة/);
   assert.doesNotMatch(reply, /مش واضح لي/);
+});
+
+// --- المزود الاحتياطي (AI2) — كلها fetch وهمي، مفيش شبكة حقيقية ---
+
+const okReply = (text) => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ choices: [{ message: { content: text } }] }),
+  text: async () => '',
+});
+const failReply = (status) => ({
+  ok: false,
+  status,
+  json: async () => ({}),
+  text: async () => 'error',
+});
+
+test('الأساسي يفشل بحصة خلصانة فالاحتياطي يرد', async () => {
+  const { coachReply } = await import('../src/coach.js');
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return url.includes('generativelanguage') ? failReply(429) : okReply('رد الاحتياطي');
+  };
+  const result = await coachReply(demoHabits(), 'تنصحني بإيه؟', TODAY, [], {
+    env: {
+      AI_API_KEY: 'test-primary',
+      AI_API_URL: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      AI2_API_KEY: 'test-secondary',
+    },
+    fetchImpl,
+    retryDelayMs: 0,
+  });
+  assert.equal(result.source, 'llm');
+  assert.equal(result.reply, 'رد الاحتياطي');
+  assert.ok(calls.some((u) => u.includes('api.groq.com')));
+});
+
+test('المزودين الاتنين يفشلوا فيقع للمحرك المحلي', async () => {
+  const { coachReply } = await import('../src/coach.js');
+  const result = await coachReply(demoHabits(), 'تنصحني بإيه؟', TODAY, [], {
+    env: { AI_API_KEY: 'test-primary', AI2_API_KEY: 'test-secondary' },
+    fetchImpl: async () => failReply(503),
+    retryDelayMs: 0,
+  });
+  assert.equal(result.source, 'local');
+  assert.match(result.reply, /ركّز الأول على «تمرين ٢٠ دقيقة»/);
+});
+
+test('من غير AI2 السلوك زي ما هو: مزود واحد بس', async () => {
+  const { coachProviders } = await import('../src/coach.js');
+  assert.equal(coachProviders({ AI_API_KEY: 'x' }).length, 1);
+  assert.equal(coachProviders({}).length, 0);
+  const both = coachProviders({ AI_API_KEY: 'x', AI2_API_KEY: 'y' });
+  assert.equal(both.length, 2);
+  assert.match(both[1].url, /api\.groq\.com/);
+});
+
+test('الاحتياطي لوحده من غير أساسي بيشتغل', async () => {
+  const { coachReply } = await import('../src/coach.js');
+  const result = await coachReply(demoHabits(), 'ازيك', TODAY, [], {
+    env: { AI2_API_KEY: 'test-secondary' },
+    fetchImpl: async () => okReply('أهلًا من الاحتياطي'),
+    retryDelayMs: 0,
+  });
+  assert.equal(result.source, 'llm');
+  assert.equal(result.reply, 'أهلًا من الاحتياطي');
+});
+
+test('هدف أسبوعي مرن: المتحقق مش في خطر والإنجاز مقاس على الهدف', () => {
+  // النهاردة الأحد ٢٠ ديسمبر، الأسبوع بدأ السبت ١٩.
+  const habits = [
+    {
+      id: 'gym',
+      name: 'تمرين ٢٠ دقيقة',
+      weeklyGoal: 2,
+      createdAt: addDays(TODAY, -28).toISOString(),
+      // مسجل السبت ١٩ (الأسبوع الحالي) ومرتين الأسبوع اللي فات.
+      doneDays: [dayKey(addDays(TODAY, -1)), dayKey(addDays(TODAY, -8)), dayKey(addDays(TODAY, -9))],
+    },
+  ];
+  // هدف ٢ ومسجل مرة واحدة الأسبوع ده: لسه ما اتحققش.
+  let stats = computeStats(habits, TODAY);
+  assert.equal(stats.habits[0].goalMetThisWeek, false);
+  assert.equal(stats.habits[0].weekCount, 1);
+
+  // بهدف مرة واحدة، تسجيل السبت بيحقق هدف الأسبوع كله.
+  habits[0].weeklyGoal = 1;
+  stats = computeStats(habits, TODAY);
+  assert.equal(stats.habits[0].goalMetThisWeek, true);
+  assert.equal(stats.satisfiedToday, 1);
+  assert.equal(stats.topRisk, null);
+  assert.equal(stats.remainingRisks.length, 0);
+  const reply = localCoachReply(stats, 'ايه اللي أنجزته النهاردة');
+  assert.match(reply, /حققت هدف أسبوعها/);
+  assert.doesNotMatch(reply, /اللي لسه فاضل/);
+
+  // إنجاز آخر ٧ أيام مقاس على الهدف: تسجيلين وهدف ٢ = ١٠٠٪.
+  habits[0].weeklyGoal = 2;
+  habits[0].doneDays = [dayKey(addDays(TODAY, -2)), dayKey(addDays(TODAY, -4))];
+  stats = computeStats(habits, TODAY);
+  assert.equal(stats.habits[0].completion7, 1);
 });

@@ -64,10 +64,13 @@ class HabitCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
+                            // لون صريح دايمًا عشان الاسم ميختفيش
+                            // على خلفية الكارت في أي وضع.
                             color: isDone
                                 ? theme.colorScheme.onSurfaceVariant
-                                : null,
+                                : theme.colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -101,11 +104,7 @@ class HabitCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   _WeekDots(habit: habit, color: color),
                   const SizedBox(width: 10),
-                  CheckButton(
-                    isDone: isDone,
-                    color: color,
-                    onTap: onToggle,
-                  ),
+                  CheckButton(isDone: isDone, color: color, onTap: onToggle),
                 ],
               ),
             ),

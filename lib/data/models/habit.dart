@@ -21,13 +21,22 @@ class Habit {
     required this.doneDays,
     DateTime? updatedAt,
     this.deleted = false,
-  }) : updatedAt = updatedAt ?? createdAt;
+    int weeklyGoal = 7,
+  }) : updatedAt = updatedAt ?? createdAt,
+       weeklyGoal = normalizeWeeklyGoal(weeklyGoal);
+
+  /// تطبيع الهدف الأسبوعي: دايمًا من ١ لـ٧، والافتراضي ٧ (كل يوم).
+  static int normalizeWeeklyGoal(Object? value) {
+    final int parsed = value is num ? value.toInt() : 7;
+    return parsed.clamp(1, 7);
+  }
 
   factory Habit.create({
     required String name,
     required int iconIndex,
     required int colorValue,
     DateTime? createdAt,
+    int weeklyGoal = 7,
   }) {
     final DateTime now = DateTime.now();
     return Habit(
@@ -37,6 +46,7 @@ class Habit {
       colorValue: colorValue,
       createdAt: createdAt ?? now,
       updatedAt: now,
+      weeklyGoal: weeklyGoal,
       doneDays: <String>{},
     );
   }
@@ -48,7 +58,13 @@ class Habit {
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool deleted;
+
+  /// الهدف الأسبوعي: عدد مرات التنفيذ المطلوبة في الأسبوع (١–٧).
+  /// ٧ يعني عادة يومية زي السلوك الأصلي بالظبط.
+  final int weeklyGoal;
   final Set<String> doneDays;
+
+  bool get isDaily => weeklyGoal >= 7;
 
   bool isDoneOn(DateTime day) => doneDays.contains(DayKey.of(day));
 
@@ -59,6 +75,7 @@ class Habit {
     Set<String>? doneDays,
     DateTime? updatedAt,
     bool? deleted,
+    int? weeklyGoal,
   }) {
     return Habit(
       id: id,
@@ -68,6 +85,7 @@ class Habit {
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deleted: deleted ?? this.deleted,
+      weeklyGoal: weeklyGoal ?? this.weeklyGoal,
       doneDays: doneDays ?? this.doneDays,
     );
   }
@@ -83,21 +101,21 @@ class Habit {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'iconIndex': iconIndex,
-        'colorValue': colorValue,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'deleted': deleted,
-        'doneDays': doneDays.toList()..sort(),
-      };
+    'id': id,
+    'name': name,
+    'iconIndex': iconIndex,
+    'colorValue': colorValue,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'deleted': deleted,
+    'weeklyGoal': weeklyGoal,
+    'doneDays': doneDays.toList()..sort(),
+  };
 
   factory Habit.fromJson(Map<String, dynamic> json) {
     final rawDays = json['doneDays'];
     final DateTime createdAt =
-        DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-            DateTime.now();
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now();
     return Habit(
       id: json['id'] as String,
       name: (json['name'] as String?)?.trim() ?? '',
@@ -109,6 +127,8 @@ class Habit {
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? createdAt,
       deleted: json['deleted'] == true,
+      // بيانات قديمة من قبل الأهداف المرنة مفيهاش weeklyGoal → يومي.
+      weeklyGoal: normalizeWeeklyGoal(json['weeklyGoal']),
       doneDays: rawDays is List
           ? rawDays.map((dynamic e) => e.toString()).toSet()
           : <String>{},

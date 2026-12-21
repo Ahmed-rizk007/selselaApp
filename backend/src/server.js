@@ -9,7 +9,13 @@ import { hashPassword, signToken, verifyPassword, verifyToken } from './auth.js'
 import { coachReply } from './coach.js';
 import { listUserHabits, openDb } from './db.js';
 import { loadEnv } from './env.js';
-import { allRisks, dayKey, isValidDayKey, parseDayKey } from './risk.js';
+import {
+  allRisks,
+  dayKey,
+  isValidDayKey,
+  normalizeWeeklyGoal,
+  parseDayKey,
+} from './risk.js';
 
 loadEnv();
 
@@ -132,6 +138,7 @@ function validateHabit(raw) {
     updatedAt: updatedAt.toISOString(),
     doneDays: [...new Set(doneDays)].sort(),
     deleted: raw.deleted === true,
+    weeklyGoal: normalizeWeeklyGoal(raw.weeklyGoal),
   };
 }
 
@@ -141,15 +148,16 @@ function validateHabit(raw) {
 function syncHabits(db, userId, incoming) {
   const select = db.prepare('SELECT * FROM habits WHERE user_id = ? AND id = ?');
   const upsert = db.prepare(`
-    INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, id) DO UPDATE SET
       name = excluded.name,
       icon_index = excluded.icon_index,
       color_value = excluded.color_value,
       created_at = excluded.created_at,
       updated_at = excluded.updated_at,
-      deleted = excluded.deleted
+      deleted = excluded.deleted,
+      weekly_goal = excluded.weekly_goal
   `);
   const clearDays = db.prepare('DELETE FROM checkins WHERE user_id = ? AND habit_id = ?');
   const insertDay = db.prepare(
@@ -172,6 +180,7 @@ function syncHabits(db, userId, incoming) {
         habit.createdAt,
         habit.updatedAt,
         habit.deleted ? 1 : 0,
+        habit.weeklyGoal,
       );
       clearDays.run(userId, habit.id);
       for (const day of habit.doneDays) insertDay.run(userId, habit.id, day);
@@ -326,8 +335,10 @@ if (isMain) {
     console.log('جرّب: GET /health — وحساب العرض: npm run seed');
     console.log(
       process.env.AI_API_KEY
-        ? `المدرب الذكي: Gemini مفعّل (الموديل الأساسي gemini-flash-latest).`
-        : 'المدرب الذكي: مفيش AI_API_KEY في .env — الردود هتيجي من المحرك المحلي.',
+        ? `المدرب الذكي: المزود الأساسي مفعّل${process.env.AI2_API_KEY ? ' + مزود احتياطي (AI2) لو الأساسي فشل' : ''}.`
+        : process.env.AI2_API_KEY
+          ? 'المدرب الذكي: المزود الاحتياطي (AI2) مفعّل لوحده.'
+          : 'المدرب الذكي: مفيش AI_API_KEY في .env — الردود هتيجي من المحرك المحلي.',
     );
   });
 }

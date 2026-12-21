@@ -38,6 +38,11 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final HabitStore store = context.watch<HabitStore>();
 
+    // على التابلت بنحصر المحتوى في عرض مريح في النص، بدل ما الكروت
+    // تتمدد لآخر الشاشة والنص يبقى لازق في الحافة.
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final double sidePadding = screenWidth > 792 ? (screenWidth - 760) / 2 : 16;
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -46,13 +51,13 @@ class HomeScreen extends StatelessWidget {
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
-              const SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(sidePadding, 12, sidePadding, 4),
                 sliver: SliverToBoxAdapter(child: _GreetingHeader()),
               ),
               if (!store.isLoading && !store.isEmpty)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 0),
                   sliver: SliverToBoxAdapter(
                     child: _RiskAlertCard(
                       onOpenDetails: (Habit habit) =>
@@ -71,41 +76,44 @@ class HomeScreen extends StatelessWidget {
                   child: EmptyState(
                     icon: Icons.eco_outlined,
                     title: 'ابدأ سلسلتك الأولى',
-                    message:
-                        'ضيف عادة واحدة بسيطة وسجّلها كل يوم. السلسلة هي اللي هتفضل تشجّعك تكمل.',
+                    message: 'ضيف عادة واحدة بسيطة وسجّلها كل يوم. السلسلة هي اللي هتفضل تشجّعك تكمل.',
                     actionLabel: 'أضف عادة',
                     onAction: () => _openForm(context),
                   ),
                 )
               else ...<Widget>[
-                const SliverToBoxAdapter(child: _SectionTitle()),
+                SliverToBoxAdapter(
+                  child: _SectionTitle(sidePadding: sidePadding),
+                ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+                  padding: EdgeInsets.fromLTRB(
+                    sidePadding,
+                    8,
+                    sidePadding,
+                    110,
+                  ),
                   sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) {
-                        final Habit habit = store.habits[index];
-                        return Dismissible(
-                          key: ValueKey<String>(habit.id),
-                          direction: DismissDirection.endToStart,
-                          background: const _DeleteBackground(),
-                          onDismissed: (_) => _deleteWithUndo(
-                            context,
-                            store,
-                            habit,
-                          ),
-                          child: HabitCard(
-                            habit: habit,
-                            onTap: () => _openDetails(context, habit),
-                            onToggle: () {
-                              HapticFeedback.selectionClick();
-                              store.toggleToday(habit);
-                            },
-                          ),
-                        );
-                      },
-                      childCount: store.habits.length,
-                    ),
+                    delegate: SliverChildBuilderDelegate((
+                      BuildContext context,
+                      int index,
+                    ) {
+                      final Habit habit = store.habits[index];
+                      return Dismissible(
+                        key: ValueKey<String>(habit.id),
+                        direction: DismissDirection.endToStart,
+                        background: const _DeleteBackground(),
+                        onDismissed: (_) =>
+                            _deleteWithUndo(context, store, habit),
+                        child: HabitCard(
+                          habit: habit,
+                          onTap: () => _openDetails(context, habit),
+                          onToggle: () {
+                            HapticFeedback.selectionClick();
+                            store.toggleToday(habit);
+                          },
+                        ),
+                      );
+                    }, childCount: store.habits.length),
                   ),
                 ),
               ],
@@ -121,10 +129,10 @@ class HomeScreen extends StatelessWidget {
             onPressed: () => _openForm(context),
             // في الوضع الغامق اللون الأساسي فاتح، فنستخدم الحاوية الغامقة
             // عشان النص يفضل مقروء.
-            backgroundColor:
-                isDark ? scheme.primaryContainer : scheme.primary,
-            foregroundColor:
-                isDark ? scheme.onPrimaryContainer : scheme.onPrimary,
+            backgroundColor: isDark ? scheme.primaryContainer : scheme.primary,
+            foregroundColor: isDark
+                ? scheme.onPrimaryContainer
+                : scheme.onPrimary,
             icon: const Icon(Icons.add_rounded),
             label: const Text('عادة جديدة'),
           );
@@ -133,11 +141,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  void _deleteWithUndo(
-    BuildContext context,
-    HabitStore store,
-    Habit habit,
-  ) {
+  void _deleteWithUndo(BuildContext context, HabitStore store, Habit habit) {
     store.deleteHabit(habit.id);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -167,7 +171,7 @@ class _RiskAlertCard extends StatelessWidget {
 
     HabitRisk? top;
     for (final HabitRisk risk in RiskEngine.evaluateAll(store.habits)) {
-      if (!risk.doneToday && risk.risk >= 0.5) {
+      if (!risk.satisfiedToday && risk.risk >= 0.5) {
         top = risk;
         break;
       }
@@ -188,10 +192,7 @@ class _RiskAlertCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Icon(
-                Icons.warning_amber_rounded,
-                color: scheme.onErrorContainer,
-              ),
+              Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -214,10 +215,7 @@ class _RiskAlertCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_left_rounded,
-                color: scheme.onErrorContainer,
-              ),
+              Icon(Icons.chevron_left_rounded, color: scheme.onErrorContainer),
             ],
           ),
         ),
@@ -281,11 +279,15 @@ class _GreetingHeader extends StatelessWidget {
                   children: <Widget>[
                     Icon(Icons.bolt_rounded, size: 18, color: muted),
                     const SizedBox(width: 4),
-                    Text(
-                      '${store.doneTodayCount} من ${store.habitCount} عادات',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: muted,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        '${store.satisfiedTodayCount} من ${store.habitCount} عادات في أمان',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: muted,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -294,7 +296,7 @@ class _GreetingHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          ProgressRing(progress: store.todayProgress),
+          ProgressRing(progress: store.todayProgress, size: 112, stroke: 7),
         ],
       ),
     );
@@ -302,7 +304,9 @@ class _GreetingHeader extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle();
+  const _SectionTitle({required this.sidePadding});
+
+  final double sidePadding;
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +314,7 @@ class _SectionTitle extends StatelessWidget {
     final HabitStore store = context.watch<HabitStore>();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      padding: EdgeInsets.fromLTRB(sidePadding + 4, 18, sidePadding + 4, 0),
       child: Row(
         children: <Widget>[
           Text('عاداتك', style: theme.textTheme.titleLarge),

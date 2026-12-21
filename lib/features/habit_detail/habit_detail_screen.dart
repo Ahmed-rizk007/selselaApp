@@ -42,8 +42,7 @@ class HabitDetailScreen extends StatelessWidget {
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute<void>(
-                builder: (BuildContext _) =>
-                    HabitFormScreen(existing: habit),
+                builder: (BuildContext _) => HabitFormScreen(existing: habit),
               ),
             ),
           ),
@@ -66,7 +65,7 @@ class HabitDetailScreen extends StatelessWidget {
                   icon: Icons.local_fire_department_rounded,
                   label: 'السلسلة الحالية',
                   value: '${habit.currentStreak}',
-                  unit: 'يوم',
+                  unit: habit.streakUnit,
                   color: const Color(0xFFE0813A),
                 ),
               ),
@@ -76,7 +75,7 @@ class HabitDetailScreen extends StatelessWidget {
                   icon: Icons.emoji_events_outlined,
                   label: 'أفضل سلسلة',
                   value: '${habit.bestStreak}',
-                  unit: 'يوم',
+                  unit: habit.streakUnit,
                   color: color,
                 ),
               ),
@@ -183,7 +182,10 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final String created = DateFormat('d MMMM yyyy', 'ar').format(habit.createdAt);
+    final String created = DateFormat(
+      'd MMMM yyyy',
+      'ar',
+    ).format(habit.createdAt);
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -224,7 +226,7 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'بدأت في $created',
+                  'الهدف: ${habit.weeklyGoalText} · بدأت في $created',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -309,8 +311,12 @@ class _ToggleButton extends StatelessWidget {
 
     return FilledButton.icon(
       style: FilledButton.styleFrom(
-        backgroundColor: done ? Theme.of(context).colorScheme.surfaceContainerHighest : color,
-        foregroundColor: done ? Theme.of(context).colorScheme.onSurface : Colors.white,
+        backgroundColor: done
+            ? Theme.of(context).colorScheme.surfaceContainerHighest
+            : color,
+        foregroundColor: done
+            ? Theme.of(context).colorScheme.onSurface
+            : Colors.white,
       ),
       onPressed: () {
         HapticFeedback.mediumImpact();

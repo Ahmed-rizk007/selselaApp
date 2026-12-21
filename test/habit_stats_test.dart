@@ -85,16 +85,63 @@ void main() {
 
     test('نسبة ٧ أيام بتطلع صح', () {
       final Set<String> days = <String>{key(0), key(1), key(2), key(3)};
-      expect(HabitStats.rateInLast(days, 7, today: today), closeTo(4 / 7, 1e-9));
+      expect(
+        HabitStats.rateInLast(days, 7, today: today),
+        closeTo(4 / 7, 1e-9),
+      );
     });
 
     test('آخر ٧ أيام كـ bool', () {
       // النهاردة متسجّل، وقبله بيومين متسجّل كمان.
       final Set<String> days = <String>{key(0), key(2)};
+      expect(HabitStats.lastDays(days, 7, today: today), <bool>[
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        true,
+      ]);
+    });
+  });
+
+  group('الهدف الأسبوعي المرن', () {
+    // النهاردة الجمعة ١١ ديسمبر، الأسبوع بدأ السبت ٥ ديسمبر.
+    test('السلسلة أسابيع محققة الهدف والحالي المفتوح مش بيكسرها', () {
+      final Set<String> days = <String>{
+        // الأسبوع الحالي: مرتين من هدف ٣ (لسه مفتوح)
+        key(0), key(2),
+        // الأسبوع اللي فات: ٣ مرات
+        key(7), key(9), key(11),
+        // اللي قبله: ٣ مرات
+        key(14), key(16), key(18),
+        // اللي قبله: مرة واحدة (بيكسر)
+        key(21),
+      };
+      expect(HabitStats.currentStreak(days, today: today, weeklyGoal: 3), 2);
+      expect(HabitStats.bestStreak(days, weeklyGoal: 3, today: today), 2);
+      // تحقيق هدف الأسبوع الحالي بيضيفه للسلسلة.
+      final Set<String> met = <String>{...days, key(4)};
+      expect(HabitStats.currentStreak(met, today: today, weeklyGoal: 3), 3);
+    });
+
+    test('نسبة الالتزام مقاسة على الهدف', () {
+      final Set<String> days = <String>{key(1), key(3), key(5)};
+      expect(HabitStats.rateInLast(days, 7, today: today, weeklyGoal: 3), 1);
       expect(
-        HabitStats.lastDays(days, 7, today: today),
-        <bool>[false, false, false, false, true, false, true],
+        HabitStats.rateInLast(days, 7, today: today),
+        closeTo(3 / 7, 1e-9),
       );
+    });
+
+    test('هدف الأسبوع اتحقق من غير تسجيل النهاردة', () {
+      final Set<String> days = <String>{key(1), key(2), key(3)};
+      expect(
+        HabitStats.goalMetThisWeek(days, weeklyGoal: 3, today: today),
+        isTrue,
+      );
+      expect(HabitStats.currentWeekCount(days, today: today), 3);
     });
   });
 }

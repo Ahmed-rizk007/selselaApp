@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../state/appearance_store.dart';
 import '../../state/auth_store.dart';
 import '../../state/habit_store.dart';
+import '../../state/reminder_store.dart';
 
 /// الإعدادات: الحساب + المظهر + إدارة البيانات + معلومات التطبيق.
 class SettingsScreen extends StatelessWidget {
@@ -16,6 +17,7 @@ class SettingsScreen extends StatelessWidget {
     final AppearanceStore appearance = context.watch<AppearanceStore>();
     final HabitStore store = context.watch<HabitStore>();
     final AuthStore auth = context.watch<AuthStore>();
+    final ReminderStore reminder = context.watch<ReminderStore>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('الإعدادات')),
@@ -109,6 +111,67 @@ class SettingsScreen extends StatelessWidget {
                     onSelectionChanged: (Set<ThemeMode> selection) =>
                         appearance.setMode(selection.first),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const _SectionLabel('التذكير اليومي'),
+          Container(
+            decoration: AppTheme.cardDecoration(context),
+            child: Column(
+              children: <Widget>[
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('تذكير يومي بالعادات'),
+                  subtitle: Text(
+                    reminder.enabled
+                        ? 'هيوصلك تنبيه بملخص عادات النهاردة وأعلى عادة خطرًا.'
+                        : 'تنبيه محلي على جهازك، من غير سيرفر.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  value: reminder.enabled,
+                  onChanged: (bool value) async {
+                    if (value) {
+                      final bool ok = await reminder.enable(store.habits);
+                      if (!ok && context.mounted) {
+                        _toast(
+                          context,
+                          reminder.errorMessage ??
+                              'إذن الإشعارات اترفض، فالتذكير مش هيشتغل.',
+                        );
+                      }
+                    } else {
+                      await reminder.disable();
+                    }
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.schedule_rounded),
+                  title: const Text('وقت التذكير'),
+                  subtitle: Text(
+                    reminder.timeLabel,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  enabled: reminder.enabled,
+                  onTap: () async {
+                    final TimeOfDay? picked = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(
+                        hour: reminder.hour,
+                        minute: reminder.minute,
+                      ),
+                    );
+                    if (picked != null) {
+                      await reminder.setTime(
+                        picked.hour,
+                        picked.minute,
+                        store.habits,
+                      );
+                    }
+                  },
                 ),
               ],
             ),

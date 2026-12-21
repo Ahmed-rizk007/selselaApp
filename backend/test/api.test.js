@@ -249,3 +249,71 @@ test('خطر كسر السلسلة والمدرب المحلي وحساب الع
   assert.ok(coach.data.reply.length > 10);
   assert.equal(coach.data.insights.totalHabits, 4);
 });
+
+
+test('المزامنة بتحفظ الهدف الأسبوعي وبتظبطه بين ١ و٧', async () => {
+  const { data: auth } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'هدف', email: 'goal@test.app', password: 'secret1' },
+  });
+  const synced = await api('/sync', {
+    method: 'POST',
+    token: auth.token,
+    body: { habits: [habit({ weeklyGoal: 3 })] },
+  });
+  assert.equal(synced.data.habits[0].weeklyGoal, 3);
+
+  const clamped = await api('/sync', {
+    method: 'POST',
+    token: auth.token,
+    body: {
+      habits: [
+        habit({ weeklyGoal: 99, updatedAt: '2026-12-20T08:00:00.000Z' }),
+      ],
+    },
+  });
+  assert.equal(clamped.data.habits[0].weeklyGoal, 7);
+
+  // من غير الحقل خالص (نسخة قديمة) = يومي.
+  const legacy = await api('/sync', {
+    method: 'POST',
+    token: auth.token,
+    body: {
+      habits: [habit({ id: 'legacy', updatedAt: '2026-12-20T08:00:00.000Z' })],
+    },
+  });
+  assert.equal(
+    legacy.data.habits.find((h) => h.id === 'legacy').weeklyGoal,
+    7,
+  );
+});
+
+test('ترحيل قاعدة بيانات قديمة من غير عمود الهدف الأسبوعي', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { openDb } = await import('../src/db.js');
+  const dir = mkdtempSync(join(tmpdir(), 'selsela-old-db-'));
+  const path = join(dir, 'old.db');
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL);
+    CREATE TABLE habits (id TEXT NOT NULL, user_id TEXT NOT NULL,
+      name TEXT NOT NULL, icon_index INTEGER NOT NULL DEFAULT 0,
+      color_value INTEGER NOT NULL DEFAULT 4281245291,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, id));
+    CREATE TABLE checkins (user_id TEXT NOT NULL, habit_id TEXT NOT NULL,
+      day TEXT NOT NULL, PRIMARY KEY (user_id, habit_id, day));
+    INSERT INTO users VALUES ('u1','قديم','old@test.app','x','2026-12-01');
+    INSERT INTO habits VALUES ('h1','u1','قراءة',0,4281245291,
+      '2026-12-01','2026-12-01',0);
+  `);
+  old.close();
+
+  const db = openDb(path);
+  const row = db.prepare('SELECT weekly_goal FROM habits WHERE id = ?').get('h1');
+  assert.equal(row.weekly_goal, 7);
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});

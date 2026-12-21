@@ -10,6 +10,7 @@ import 'data/services/api_client.dart';
 import 'state/appearance_store.dart';
 import 'state/auth_store.dart';
 import 'state/habit_store.dart';
+import 'state/reminder_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +26,7 @@ Future<void> main() async {
     tokenProvider: () => authStore.token,
   );
   final AppearanceStore appearanceStore = AppearanceStore();
+  final ReminderStore reminderStore = ReminderStore();
 
   // أول ما الدخول ينجح، العادات المحلية (بما فيها التجريبية)
   // بتترفع للحساب وتتدمج مع نسخة السيرفر.
@@ -35,7 +37,15 @@ Future<void> main() async {
     habitStore.load(),
     appearanceStore.load(),
     authStore.load(),
+    reminderStore.load(),
   ]);
+
+  // التذكير اليومي: إعادة جدولة بملخص محدّث مع فتح التطبيق،
+  // وكل ما العادات تتغير (تسجيل/إضافة/حذف/مزامنة).
+  unawaited(reminderStore.reschedule(habitStore.habits));
+  habitStore.addListener(
+    () => unawaited(reminderStore.reschedule(habitStore.habits)),
+  );
 
   // جلسة محفوظة من قبل؟ زامِن في الخلفية من غير ما نعطّل الفتح.
   if (authStore.isLoggedIn) {
@@ -48,6 +58,7 @@ Future<void> main() async {
         ChangeNotifierProvider<HabitStore>.value(value: habitStore),
         ChangeNotifierProvider<AppearanceStore>.value(value: appearanceStore),
         ChangeNotifierProvider<AuthStore>.value(value: authStore),
+        ChangeNotifierProvider<ReminderStore>.value(value: reminderStore),
       ],
       child: const SelselaApp(),
     ),

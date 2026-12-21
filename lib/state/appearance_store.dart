@@ -31,7 +31,14 @@ class AppearanceStore extends ChangeNotifier {
     if (_mode == mode) return;
     _mode = mode;
     notifyListeners();
-    await _storage.write(<String, String>{'theme': mode.name});
+    // دمج مع باقي الإعدادات (زي التذكير اليومي) بدل مسحها.
+    final Object? raw = await _storage.read();
+    await _storage.write(<String, dynamic>{
+      if (raw is Map)
+        for (final MapEntry<dynamic, dynamic> entry in raw.entries)
+          entry.key.toString(): entry.value,
+      'theme': mode.name,
+    });
   }
 
   static ThemeMode _fromName(String name) => ThemeMode.values.firstWhere(

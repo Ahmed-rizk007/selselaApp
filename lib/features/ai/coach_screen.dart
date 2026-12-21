@@ -37,7 +37,8 @@ class _CoachScreenState extends State<CoachScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = <_ChatMessage>[
     const _ChatMessage(
-      text: 'أهلًا بيك في المدرب الذكي. أنا بحلّل سلاسلك ونسبة التزامك '
+      text:
+          'أهلًا بيك في المدرب الذكي. أنا بحلّل سلاسلك ونسبة التزامك '
           'وخطر كسر كل سلسلة، واسألني عن أي عادة عايز تحسّنها.',
       isUser: false,
       source: 'local',
@@ -134,9 +135,9 @@ class _CoachScreenState extends State<CoachScreen> {
       'سجّلت النهاردة ${store.doneTodayCount} من ${store.habitCount} عادات، '
       'وأطول سلسلة عندك ${store.bestStreak} أيام.',
     );
-    if (top.doneToday) {
+    if (top.satisfiedToday) {
       buffer.writeln(
-        'كل عاداتك المهمة متسجلة النهاردة، وأعلى خطر متبقي '
+        'عاداتك المهمة متسجلة أو محققة هدف أسبوعها، وأعلى خطر متبقي '
         '«${top.name}» بنسبة ${top.riskPercent}% بس. يومك في أمان.',
       );
     } else {
@@ -301,13 +302,13 @@ class _RiskChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color color = risk.doneToday
+    final Color color = risk.satisfiedToday
         ? AppTheme.riskLow
         : risk.risk >= 0.6
-            ? AppTheme.riskHigh
-            : risk.risk >= 0.35
-                ? AppTheme.riskMedium
-                : AppTheme.riskLow;
+        ? AppTheme.riskHigh
+        : risk.risk >= 0.35
+        ? AppTheme.riskMedium
+        : AppTheme.riskLow;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -317,6 +318,8 @@ class _RiskChip extends StatelessWidget {
       child: Text(
         risk.doneToday
             ? 'متسجلة ✓'
+            : risk.goalMetThisWeek
+            ? 'هدف الأسبوع ✓'
             : '${risk.riskPercent}% · ${risk.level}',
         style: theme.textTheme.bodySmall?.copyWith(
           color: color,

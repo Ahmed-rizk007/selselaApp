@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/day_key.dart';
+import '../../../core/utils/habit_stats.dart';
 import '../../../data/models/habit.dart';
 
 /// رسم بياني بسيط لنسبة الإنجاز في آخر ٧ أيام.
@@ -37,10 +38,22 @@ class WeeklyBars extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List<Widget>.generate(7, (int i) {
           final DateTime day = days[i];
+          // العادة المرنة اللي حققت هدف أسبوعها بتتحسب في أمان
+          // حتى في أيام الراحة، فالنسبة ما تظلمهاش.
           final double ratio = habits.isEmpty
               ? 0
-              : habits.where((Habit h) => h.isDoneOn(day)).length /
-                  habits.length;
+              : habits
+                        .where(
+                          (Habit h) =>
+                              h.isDoneOn(day) ||
+                              HabitStats.currentWeekCount(
+                                    h.doneDays,
+                                    today: day,
+                                  ) >=
+                                  h.weeklyGoal,
+                        )
+                        .length /
+                    habits.length;
           final bool isToday = DayKey.isSameDay(day, today);
 
           return Expanded(
@@ -66,17 +79,18 @@ class WeeklyBars extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     builder:
                         (BuildContext context, double value, Widget? child) {
-                      return Container(
-                        height: 96 * value,
-                        decoration: BoxDecoration(
-                          color: isToday
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.primary
-                                  .withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      );
-                    },
+                          return Container(
+                            height: 96 * value,
+                            decoration: BoxDecoration(
+                              color: isToday
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.primary.withValues(
+                                      alpha: 0.35,
+                                    ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          );
+                        },
                   ),
                   const SizedBox(height: 8),
                   Text(

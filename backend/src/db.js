@@ -38,6 +38,7 @@ export function openDb(dbPath) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       deleted INTEGER NOT NULL DEFAULT 0,
+      weekly_goal INTEGER NOT NULL DEFAULT 7,
       PRIMARY KEY (user_id, id)
     );
 
@@ -51,6 +52,14 @@ export function openDb(dbPath) {
         REFERENCES habits(user_id, id) ON DELETE CASCADE
     );
   `);
+  // ترحيل آمن لقواعد بيانات موجودة من قبل الأهداف المرنة:
+  // إضافة العمود بقيمة افتراضية ٧ (يومي) من غير لمس أي بيانات.
+  const columns = db.prepare('PRAGMA table_info(habits)').all();
+  if (!columns.some((c) => c.name === 'weekly_goal')) {
+    db.exec(
+      'ALTER TABLE habits ADD COLUMN weekly_goal INTEGER NOT NULL DEFAULT 7',
+    );
+  }
   return db;
 }
 
@@ -71,6 +80,7 @@ export function habitRowToJson(db, row) {
     updatedAt: row.updated_at,
     doneDays: days,
     deleted: row.deleted === 1,
+    weeklyGoal: row.weekly_goal ?? 7,
   };
 }
 

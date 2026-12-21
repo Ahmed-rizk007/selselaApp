@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/habit_catalog.dart';
+import '../../core/utils/arabic_plural.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/habit.dart';
 import '../../state/habit_store.dart';
@@ -21,6 +22,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
   late final TextEditingController _nameController;
   late int _iconIndex;
   late int _colorIndex;
+  late int _weeklyGoal;
   bool _saving = false;
 
   bool get _isEditing => widget.existing != null;
@@ -32,11 +34,15 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     super.initState();
     final Habit? existing = widget.existing;
     _nameController = TextEditingController(text: existing?.name ?? '');
-    _iconIndex = (existing?.iconIndex ?? 0).clamp(0, HabitCatalog.iconCount - 1);
+    _iconIndex = (existing?.iconIndex ?? 0).clamp(
+      0,
+      HabitCatalog.iconCount - 1,
+    );
     final int found = existing == null
         ? -1
         : HabitCatalog.colorValues.indexOf(existing.colorValue);
     _colorIndex = found < 0 ? 0 : found;
+    _weeklyGoal = existing?.weeklyGoal ?? 7;
   }
 
   @override
@@ -60,6 +66,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
           name: name,
           iconIndex: _iconIndex,
           colorValue: HabitCatalog.colorValues[_colorIndex],
+          weeklyGoal: _weeklyGoal,
         ),
       );
     } else {
@@ -68,6 +75,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
           name: name,
           iconIndex: _iconIndex,
           colorValue: HabitCatalog.colorValues[_colorIndex],
+          weeklyGoal: _weeklyGoal,
         ),
       );
     }
@@ -81,9 +89,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     final ThemeData theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'تعديل العادة' : 'عادة جديدة'),
-      ),
+      appBar: AppBar(title: Text(_isEditing ? 'تعديل العادة' : 'عادة جديدة')),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -94,6 +100,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
               name: _nameController.text.trim(),
               iconIndex: _iconIndex,
               color: _color,
+              weeklyGoal: _weeklyGoal,
             ),
             const SizedBox(height: 26),
             Text('اسم العادة', style: theme.textTheme.titleMedium),
@@ -159,12 +166,48 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                       ),
                     ),
                     child: selected
-                        ? const Icon(Icons.check_rounded,
-                            color: Colors.white, size: 20)
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          )
                         : null,
                   ),
                 );
               }),
+            ),
+            const SizedBox(height: 22),
+            Text('هدف الأسبوع', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              'كام مرة في الأسبوع؟ لو حققت الهدف، مش لازم تسجّل باقي الأيام وسلسلتك تفضل عايشة.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: List<Widget>.generate(7, (int i) {
+                final int goal = i + 1;
+                return ChoiceChip(
+                  label: Text(goal == 7 ? 'كل يوم' : '$goal مرات'),
+                  selected: _weeklyGoal == goal,
+                  onSelected: (_) => setState(() => _weeklyGoal = goal),
+                );
+              }),
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                weeklyGoalLabel(_weeklyGoal),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: _color,
+                ),
+              ),
             ),
             const SizedBox(height: 30),
             FilledButton.icon(
@@ -191,11 +234,13 @@ class _Preview extends StatelessWidget {
     required this.name,
     required this.iconIndex,
     required this.color,
+    required this.weeklyGoal,
   });
 
   final String name;
   final int iconIndex;
   final Color color;
+  final int weeklyGoal;
 
   @override
   Widget build(BuildContext context) {
@@ -214,11 +259,7 @@ class _Preview extends StatelessWidget {
               color: color.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Icon(
-              HabitCatalog.iconAt(iconIndex),
-              color: color,
-              size: 28,
-            ),
+            child: Icon(HabitCatalog.iconAt(iconIndex), color: color, size: 28),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -235,7 +276,7 @@ class _Preview extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'هتبدأ سلسلة جديدة من النهاردة',
+                  'الهدف: ${weeklyGoalLabel(weeklyGoal)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

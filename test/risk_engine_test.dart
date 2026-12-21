@@ -12,6 +12,7 @@ void main() {
   Habit habit({
     required Set<String> doneDays,
     int ageDays = 60,
+    int weeklyGoal = 7,
   }) {
     return Habit(
       id: 'h1',
@@ -20,6 +21,7 @@ void main() {
       colorValue: 0xFF2E9E6B,
       createdAt: DayKey.addDays(today, -ageDays),
       doneDays: doneDays,
+      weeklyGoal: weeklyGoal,
     );
   }
 
@@ -35,11 +37,11 @@ void main() {
     });
 
     test('تاريخ مثالي آخر أسبوعين خطره منخفض حتى قبل تسجيل النهاردة', () {
-      final Set<String> days = <String>{
-        for (var i = 1; i <= 30; i++) key(i),
-      };
-      final HabitRisk risk =
-          RiskEngine.evaluate(habit(doneDays: days), today: today);
+      final Set<String> days = <String>{for (var i = 1; i <= 30; i++) key(i)};
+      final HabitRisk risk = RiskEngine.evaluate(
+        habit(doneDays: days),
+        today: today,
+      );
       expect(risk.doneToday, isFalse);
       expect(risk.risk, lessThan(0.2));
     });
@@ -105,10 +107,35 @@ void main() {
         doneDays: <String>{},
         deleted: true,
       );
-      final List<HabitRisk> risks =
-          RiskEngine.evaluateAll(<Habit>[safe, risky, deleted], today: today);
+      final List<HabitRisk> risks = RiskEngine.evaluateAll(<Habit>[
+        safe,
+        risky,
+        deleted,
+      ], today: today);
       expect(risks.length, 2);
       expect(risks.first.habitId, 'h2');
+    });
+
+    test('هدف الأسبوع المتحقق خطر منخفض حتى من غير تسجيل النهاردة', () {
+      // النهاردة الجمعة ١١ ديسمبر، الأسبوع بدأ السبت ٥.
+      final HabitRisk risk = RiskEngine.evaluate(
+        habit(doneDays: <String>{key(1), key(2), key(3)}, weeklyGoal: 3),
+        today: today,
+      );
+      expect(risk.doneToday, isFalse);
+      expect(risk.goalMetThisWeek, isTrue);
+      expect(risk.satisfiedToday, isTrue);
+      expect(risk.risk, lessThan(0.2));
+    });
+
+    test('هدف مرن لسه ما اتحققش وآخر الأسبوع قرب خطره أعلى', () {
+      final HabitRisk risk = RiskEngine.evaluate(
+        habit(doneDays: <String>{key(8)}, weeklyGoal: 3),
+        today: today,
+      );
+      expect(risk.goalMetThisWeek, isFalse);
+      expect(risk.risk, greaterThan(0.5));
+      expect(risk.factors.join(' '), contains('هدف'));
     });
   });
 }

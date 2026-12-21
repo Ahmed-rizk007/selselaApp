@@ -66,8 +66,8 @@ export function seed(db, today = new Date()) {
     db.prepare('DELETE FROM habits WHERE user_id = ?').run(user.id);
 
     const insertHabit = db.prepare(`
-      INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+      INSERT INTO habits (id, user_id, name, icon_index, color_value, created_at, updated_at, deleted, weekly_goal)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 7)
     `);
     const insertDay = db.prepare(
       'INSERT OR IGNORE INTO checkins (user_id, habit_id, day) VALUES (?, ?, ?)',

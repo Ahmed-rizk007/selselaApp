@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../core/utils/day_key.dart';
-import '../core/utils/habit_stats.dart';
 import '../data/demo_habits.dart';
 import '../data/models/habit.dart';
+import '../data/models/habit_view.dart';
 import '../data/repositories/habit_repository.dart';
 import '../data/services/api_client.dart';
 
@@ -23,11 +23,8 @@ enum SyncState { idle, syncing, ok, error }
 /// الحذف ناعم: العادة بتتعلّم `deleted` وبتفضل في البيانات (tombstone)
 /// عشان الحذف يوصل للسيرفر، لكن [habits] بترجّع الظاهر بس.
 class HabitStore extends ChangeNotifier {
-  HabitStore(
-    this._repository, {
-    ApiClient? apiClient,
-    this._tokenProvider,
-  }) : _api = apiClient ?? ApiClient();
+  HabitStore(this._repository, {ApiClient? apiClient, this._tokenProvider})
+    : _api = apiClient ?? ApiClient();
 
   final HabitRepository _repository;
   final ApiClient _api;
@@ -42,9 +39,8 @@ class HabitStore extends ChangeNotifier {
   bool _syncPending = false;
 
   /// العادات الظاهرة للمستخدم (من غير المحذوفة).
-  List<Habit> get habits => List<Habit>.unmodifiable(
-        _habits.where((Habit h) => !h.deleted),
-      );
+  List<Habit> get habits =>
+      List<Habit>.unmodifiable(_habits.where((Habit h) => !h.deleted));
   bool get isLoading => _isLoading;
   bool get isEmpty => habits.isEmpty;
   int get habitCount => habits.length;
@@ -52,11 +48,11 @@ class HabitStore extends ChangeNotifier {
   SyncState get syncState => _syncState;
 
   String get syncLabel => switch (_syncState) {
-        SyncState.idle => 'لسه ما اتزامنتش',
-        SyncState.syncing => 'جاري المزامنة…',
-        SyncState.ok => 'متزامنة مع حسابك',
-        SyncState.error => 'المزامنة واقفة — شغّال أوفلاين',
-      };
+    SyncState.idle => 'لسه ما اتزامنتش',
+    SyncState.syncing => 'جاري المزامنة…',
+    SyncState.ok => 'متزامنة مع حسابك',
+    SyncState.error => 'المزامنة واقفة — شغّال أوفلاين',
+  };
 
   /// عدد العادات اللي اتسجّلت النهاردة.
   int get doneTodayCount {
@@ -64,9 +60,13 @@ class HabitStore extends ChangeNotifier {
     return habits.where((Habit h) => h.isDoneOn(today)).length;
   }
 
-  /// نسبة إنجاز النهاردة من 0 لـ 1.
+  /// عادات مش محتاجة تسجيل النهاردة: متسجلة أو محققة هدف أسبوعها.
+  int get satisfiedTodayCount =>
+      habits.where((Habit h) => h.satisfiedToday).length;
+
+  /// نسبة إنجاز النهاردة من 0 لـ 1 (الهدف المرن المحقق بيتحسب).
   double get todayProgress =>
-      habits.isEmpty ? 0 : doneTodayCount / habits.length;
+      habits.isEmpty ? 0 : satisfiedTodayCount / habits.length;
 
   /// إجمالي عدد التسجيلات في كل العادات.
   int get totalCheckIns =>
@@ -76,18 +76,14 @@ class HabitStore extends ChangeNotifier {
   int get bestStreak {
     final List<Habit> visible = habits;
     if (visible.isEmpty) return 0;
-    return visible
-        .map((Habit h) => HabitStats.bestStreak(h.doneDays))
-        .reduce(math.max);
+    return visible.map((Habit h) => h.bestStreak).reduce(math.max);
   }
 
   /// أعلى سلسلة "حالية" بين كل العادات.
   int get topCurrentStreak {
     final List<Habit> visible = habits;
     if (visible.isEmpty) return 0;
-    return visible
-        .map((Habit h) => HabitStats.currentStreak(h.doneDays))
-        .reduce(math.max);
+    return visible.map((Habit h) => h.currentStreak).reduce(math.max);
   }
 
   Habit? byId(String id) {
@@ -124,9 +120,7 @@ class HabitStore extends ChangeNotifier {
   }
 
   Future<void> addHabit(Habit habit) async {
-    _habits.add(
-      habit.copyWith(updatedAt: DateTime.now(), deleted: false),
-    );
+    _habits.add(habit.copyWith(updatedAt: DateTime.now(), deleted: false));
     notifyListeners();
     await _persist();
     _scheduleSync();
@@ -135,8 +129,7 @@ class HabitStore extends ChangeNotifier {
   Future<void> updateHabit(Habit habit) async {
     final int index = _habits.indexWhere((Habit h) => h.id == habit.id);
     if (index == -1) return;
-    _habits[index] =
-        habit.copyWith(updatedAt: DateTime.now(), deleted: false);
+    _habits[index] = habit.copyWith(updatedAt: DateTime.now(), deleted: false);
     notifyListeners();
     await _persist();
     _scheduleSync();
@@ -150,8 +143,10 @@ class HabitStore extends ChangeNotifier {
   Future<void> deleteHabit(String id) async {
     final int index = _habits.indexWhere((Habit h) => h.id == id);
     if (index == -1) return;
-    _habits[index] =
-        _habits[index].copyWith(updatedAt: DateTime.now(), deleted: true);
+    _habits[index] = _habits[index].copyWith(
+      updatedAt: DateTime.now(),
+      deleted: true,
+    );
     notifyListeners();
     await _persist();
     _scheduleSync();
@@ -160,8 +155,10 @@ class HabitStore extends ChangeNotifier {
   /// رجوع عادة اتحذفت بالغلط (بيستخدمها زرار "تراجع").
   Future<void> restoreHabit(Habit habit) async {
     if (byId(habit.id) != null) return;
-    final Habit revived =
-        habit.copyWith(updatedAt: DateTime.now(), deleted: false);
+    final Habit revived = habit.copyWith(
+      updatedAt: DateTime.now(),
+      deleted: false,
+    );
     final int index = _habits.indexWhere((Habit h) => h.id == habit.id);
     if (index == -1) {
       _habits.add(revived);
@@ -201,9 +198,7 @@ class HabitStore extends ChangeNotifier {
       }
     }
     _habits.addAll(
-      demo.map(
-        (Habit h) => h.copyWith(updatedAt: now, deleted: false),
-      ),
+      demo.map((Habit h) => h.copyWith(updatedAt: now, deleted: false)),
     );
     notifyListeners();
     await _persist();
@@ -233,8 +228,9 @@ class HabitStore extends ChangeNotifier {
       // جنب عادات الحساب. خلي بالك إن عادات حساب العرض على السيرفر
       // بادئة بـdemo- هي كمان (demo-reading مثلًا) بس دي عادات حقيقية
       // على الحساب ولازم تسجيلاتها تترفع، فالاستبعاد بالنمط الرقمي بس.
-      final List<Habit> toSync =
-          _habits.where((Habit h) => !_isLocalDemoSeed(h.id)).toList();
+      final List<Habit> toSync = _habits
+          .where((Habit h) => !_isLocalDemoSeed(h.id))
+          .toList();
       final Map<String, dynamic> data = await _api.post(
         '/sync',
         token: token,
@@ -256,8 +252,7 @@ class HabitStore extends ChangeNotifier {
           }
           remoteNames.add(remote.name);
           remoteIds.add(remote.id);
-          final int index =
-              _habits.indexWhere((Habit h) => h.id == remote.id);
+          final int index = _habits.indexWhere((Habit h) => h.id == remote.id);
           if (index == -1) {
             _habits.add(remote);
           } else if (!remote.updatedAt.isBefore(_habits[index].updatedAt)) {
@@ -278,8 +273,7 @@ class HabitStore extends ChangeNotifier {
                 remoteNames.contains(h.name),
           );
         }
-        _habits
-            .sort((Habit a, Habit b) => a.createdAt.compareTo(b.createdAt));
+        _habits.sort((Habit a, Habit b) => a.createdAt.compareTo(b.createdAt));
         await _persist();
       }
       _syncState = SyncState.ok;

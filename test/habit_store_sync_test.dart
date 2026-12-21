@@ -43,14 +43,14 @@ class _FakeApiClient extends ApiClient {
 }
 
 Habit _habit(String id, String name) => Habit(
-      id: id,
-      name: name,
-      iconIndex: 0,
-      colorValue: 4280391411,
-      createdAt: DateTime(2026, 12, 1),
-      updatedAt: DateTime(2026, 12, 20),
-      doneDays: <String>{'2026-12-20'},
-    );
+  id: id,
+  name: name,
+  iconIndex: 0,
+  colorValue: 4280391411,
+  createdAt: DateTime(2026, 12, 1),
+  updatedAt: DateTime(2026, 12, 20),
+  doneDays: <String>{'2026-12-20'},
+);
 
 void main() {
   final List<Habit> serverSeed = <Habit>[
