@@ -106,7 +106,7 @@ class HabitStore extends ChangeNotifier {
         ..addAll(loaded);
 
       final bool hasSavedFile = await _repository.exists();
-      if (_habits.isEmpty && !hasSavedFile) {
+      if (_habits.isEmpty && !hasSavedFile && kDebugMode) {
         _habits.addAll(buildDemoHabits());
         await _repository.saveAll(_habits);
       }

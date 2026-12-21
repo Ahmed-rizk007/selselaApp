@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -229,14 +230,18 @@ class _AuthScreenState extends State<AuthScreen> {
                       : 'لسه معندكش حساب؟ اعمل حساب جديد',
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'للعرض التجريبي: demo@selsela.app / Demo1234',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              // تلميح حساب العرض يظهر في نسخ التطوير بس: قاعدة الأونلاين
+              // مفيهاش الحساب ده، فإظهاره في نسخة الناس بيوديهم لدخول فاشل.
+              if (kDebugMode) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'للعرض التجريبي: demo@selsela.app / Demo1234',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
