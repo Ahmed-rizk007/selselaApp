@@ -119,6 +119,16 @@ class HabitStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// مسح البيانات المحلية نهائيًا عند الخروج أو تبديل الحساب،
+  /// عشان عادات حساب ما تظهرش ولا تتزامن مع حساب تاني على نفس الجهاز.
+  /// الملف بيتحفظ فاضي (مش بيتمسح) عشان البيانات التجريبية ما ترجعش.
+  Future<void> clearLocalData() async {
+    _habits.clear();
+    _syncState = SyncState.idle;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> addHabit(Habit habit) async {
     _habits.add(habit.copyWith(updatedAt: DateTime.now(), deleted: false));
     notifyListeners();

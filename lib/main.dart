@@ -30,7 +30,17 @@ Future<void> main() async {
 
   // أول ما الدخول ينجح، العادات المحلية (بما فيها التجريبية)
   // بتترفع للحساب وتتدمج مع نسخة السيرفر.
-  authStore.onAuthenticated = () => unawaited(habitStore.syncNow());
+  authStore.onAuthenticated = (String? previousUserId, String? newUserId) {
+    unawaited(() async {
+      // حساب مختلف عن اللي كان على الجهاز؟ امسح بياناته المحلية
+      // الأول عشان ما تتزامنش مع الحساب الجديد.
+      if (previousUserId != null && previousUserId != newUserId) {
+        await habitStore.clearLocalData();
+      }
+      await habitStore.syncNow();
+    }());
+  };
+  authStore.onLogout = habitStore.clearLocalData;
 
   // بنحمّل الكل مع بعض قبل أول رسمة عشان مايبقاش فيه "وميض".
   await Future.wait(<Future<void>>[

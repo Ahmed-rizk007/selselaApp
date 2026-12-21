@@ -19,7 +19,10 @@ class AuthStore extends ChangeNotifier {
   final JsonFileStorage _storage;
 
   /// بيتنادى بعد دخول ناجح عشان المزامنة تبدأ (بيتربط في `main`).
-  void Function()? onAuthenticated;
+  void Function(String? previousUserId, String? newUserId)? onAuthenticated;
+
+  /// بيتنادى عند تسجيل الخروج عشان البيانات المحلية تتمسح.
+  Future<void> Function()? onLogout;
 
   String? _token;
   String? _userId;
@@ -97,6 +100,7 @@ class AuthStore extends ChangeNotifier {
         throw const ApiException('رد السيرفر ناقص بيانات الدخول.');
       }
       final Map<String, dynamic> userMap = user.cast<String, dynamic>();
+      final String? previousUserId = _userId;
       _token = token;
       _userId = userMap['id']?.toString();
       _userName = userMap['name']?.toString();
@@ -109,7 +113,7 @@ class AuthStore extends ChangeNotifier {
       });
       _busy = false;
       notifyListeners();
-      onAuthenticated?.call();
+      onAuthenticated?.call(previousUserId, _userId);
       return true;
     } on ApiException catch (e) {
       _error = e.message;
@@ -133,6 +137,7 @@ class AuthStore extends ChangeNotifier {
     _error = null;
     notifyListeners();
     await _storage.clear();
+    await onLogout?.call();
     if (token != null && token.isNotEmpty) {
       try {
         await _api.post('/auth/logout', token: token);
